@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Award, Download, Printer, Ban, Check, Eye, Trash2 } from 'lucide-react';
+import { Award, Download, ImageDown, Printer, Ban, Check, Eye, Trash2 } from 'lucide-react';
 import { CertificatePreview } from './CertificatePreview';
 import { CERTIFICATE_CATEGORIES, CERTIFICATE_TEMPLATES, type CertificateCategory } from '../lib/certificateTemplates';
-import { downloadCertificatePdf } from '../lib/certificatePdf';
+import { downloadCertificateImage, downloadCertificatePdf, type RenderableCertificate } from '../lib/certificatePdf';
 import { deleteCertificateFromFirestore, syncCertificateToFirestore } from '../lib/firestoreSync';
 import { resolveChurchLogo } from '../lib/branding';
 import type {
@@ -180,10 +180,45 @@ export function AdminCertificatesModule({
     }
   }
 
+  const [downloadingKey, setDownloadingKey] = useState('');
+
+  async function handleExport(cert: RenderableCertificate, format: 'pdf' | 'png', key: string) {
+    setDownloadingKey(`${key}-${format}`);
+    try {
+      if (format === 'png') {
+        await downloadCertificateImage(cert);
+        onToast('HD certificate picture (PNG) downloaded.');
+      } else {
+        await downloadCertificatePdf(cert);
+        onToast('HD certificate PDF downloaded.');
+      }
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Failed to export certificate.');
+    } finally {
+      setDownloadingKey('');
+    }
+  }
+
   if (mode === 'gallery') {
     const filtered = categoryFilter === 'All'
       ? CERTIFICATE_TEMPLATES
       : CERTIFICATE_TEMPLATES.filter((t) => t.category === categoryFilter);
+    const galleryCert: RenderableCertificate = {
+      templateId: galleryPreviewId,
+      recipientName: 'Sample Recipient Name',
+      programTitle: selectedProgram?.title || "30 Days of God's Grace",
+      monthYear: monthYearLabel,
+      completedDays: selectedProgram?.totalDays || 30,
+      organizationName: settings.organizationName,
+      organizationLogo: resolveChurchLogo(settings.organizationLogo),
+      bibleVerse: settings.defaultBibleVerse,
+      leftSignatoryName: leftName || 'Senior Pastor Name',
+      leftSignatoryPosition: leftPos || 'Senior Pastor',
+      leftSignatureImage: leftImg,
+      rightSignatoryName: rightName || 'Ministry Director Name',
+      rightSignatoryPosition: rightPos || 'Devotional Director',
+      rightSignatureImage: rightImg,
+    };
 
     return (
       <div className="space-y-6">
@@ -198,34 +233,39 @@ export function AdminCertificatesModule({
                 {CERTIFICATE_TEMPLATES.find((t) => t.id === galleryPreviewId)?.category}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onSetDefaultTemplate(galleryPreviewId)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800"
-            >
-              <Check className="w-3.5 h-3.5" />
-              <span>
-                {settings.defaultTemplateId === galleryPreviewId ? 'Current Default Template' : 'Set as Default Template'}
-              </span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={downloadingKey !== ''}
+                onClick={() => handleExport(galleryCert, 'png', 'gallery')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-beige-200 bg-white text-navy-900 text-xs font-medium hover:bg-beige-100 disabled:opacity-50"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+                <span>{downloadingKey === 'gallery-png' ? 'Rendering HD…' : 'HD Picture'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={downloadingKey !== ''}
+                onClick={() => handleExport(galleryCert, 'pdf', 'gallery')}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md border border-beige-200 bg-white text-navy-900 text-xs font-medium hover:bg-beige-100 disabled:opacity-50"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>{downloadingKey === 'gallery-pdf' ? 'Rendering PDF…' : 'PDF'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetDefaultTemplate(galleryPreviewId)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>
+                  {settings.defaultTemplateId === galleryPreviewId ? 'Current Default Template' : 'Set as Default Template'}
+                </span>
+              </button>
+            </div>
           </div>
           <div className="max-w-3xl mx-auto border border-beige-200 shadow-sm">
-            <CertificatePreview
-              certificate={{
-                templateId: galleryPreviewId,
-                recipientName: 'Sample Recipient Name',
-                programTitle: selectedProgram?.title || "30 Days of God's Grace",
-                monthYear: monthYearLabel,
-                completedDays: selectedProgram?.totalDays || 30,
-                organizationName: settings.organizationName,
-                organizationLogo: settings.organizationLogo,
-                bibleVerse: settings.defaultBibleVerse,
-                leftSignatoryName: leftName || 'Senior Pastor Name',
-                leftSignatoryPosition: leftPos || 'Senior Pastor',
-                rightSignatoryName: rightName || 'Ministry Director Name',
-                rightSignatoryPosition: rightPos || 'Devotional Director',
-              }}
-            />
+            <CertificatePreview certificate={galleryCert} />
           </div>
         </div>
 
@@ -407,27 +447,54 @@ export function AdminCertificatesModule({
         </div>
 
         <div className="xl:col-span-7 bg-white border border-beige-200 rounded-xl p-5 sm:p-6 space-y-3">
-          <p className="text-xs font-medium text-slate-500">Live A4 Landscape Preview</p>
-          <div className="border border-beige-200 shadow-sm">
-            <CertificatePreview
-              certificate={{
-                templateId,
-                recipientName: selectedUser?.fullName || 'Recipient Name',
-                programTitle: selectedProgram?.title || "30 Days of God's Grace",
-                monthYear: monthYearLabel,
-                completedDays: selectedProgram?.totalDays || 30,
-                organizationName: settings.organizationName,
-                organizationLogo: settings.organizationLogo,
-                bibleVerse,
-                leftSignatoryName: leftName,
-                leftSignatoryPosition: leftPos,
-                leftSignatureImage: leftImg,
-                rightSignatoryName: rightName,
-                rightSignatoryPosition: rightPos,
-                rightSignatureImage: rightImg,
-              }}
-            />
-          </div>
+          {(() => {
+            const liveCert: RenderableCertificate = {
+              templateId,
+              recipientName: selectedUser?.fullName || 'Recipient Name',
+              programTitle: selectedProgram?.title || "30 Days of God's Grace",
+              monthYear: monthYearLabel,
+              completedDays: selectedProgram?.totalDays || 30,
+              organizationName: settings.organizationName,
+              organizationLogo: resolveChurchLogo(settings.organizationLogo),
+              bibleVerse,
+              leftSignatoryName: leftName,
+              leftSignatoryPosition: leftPos,
+              leftSignatureImage: leftImg,
+              rightSignatoryName: rightName,
+              rightSignatoryPosition: rightPos,
+              rightSignatureImage: rightImg,
+            };
+            return (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-500">Live A4 Landscape Preview · Template #{templateId}</p>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={downloadingKey !== ''}
+                      onClick={() => handleExport(liveCert, 'png', 'live')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+                    >
+                      <ImageDown className="w-3.5 h-3.5" />
+                      <span>{downloadingKey === 'live-png' ? 'Saving HD…' : 'HD Picture'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={downloadingKey !== ''}
+                      onClick={() => handleExport(liveCert, 'pdf', 'live')}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800 disabled:opacity-50"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>{downloadingKey === 'live-pdf' ? 'Saving PDF…' : 'PDF'}</span>
+                    </button>
+                  </div>
+                </div>
+                <div className="border border-beige-200 shadow-sm">
+                  <CertificatePreview certificate={liveCert} />
+                </div>
+              </>
+            );
+          })()}
         </div>
       </div>
 
@@ -464,7 +531,22 @@ export function AdminCertificatesModule({
                         <button type="button" onClick={() => setFullPreviewCert(cert)} className="p-1.5 rounded border border-beige-200 text-navy-900 hover:bg-beige-100" title="Preview">
                           <Eye className="w-3.5 h-3.5" />
                         </button>
-                        <button type="button" onClick={() => downloadCertificatePdf(cert)} className="p-1.5 rounded border border-beige-200 text-navy-900 hover:bg-beige-100" title="Download PDF">
+                        <button
+                          type="button"
+                          disabled={downloadingKey !== ''}
+                          onClick={() => handleExport(cert, 'png', cert.certificateNumber)}
+                          className="p-1.5 rounded border border-beige-200 text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+                          title="Download HD Picture (PNG)"
+                        >
+                          <ImageDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={downloadingKey !== ''}
+                          onClick={() => handleExport(cert, 'pdf', cert.certificateNumber)}
+                          className="p-1.5 rounded border border-beige-200 text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+                          title="Download HD PDF"
+                        >
                           <Download className="w-3.5 h-3.5" />
                         </button>
                         {cert.status === 'valid' && (
@@ -548,14 +630,28 @@ export function AdminCertificatesModule({
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 no-print">
           <div className="bg-white rounded-xl max-w-4xl w-full p-5 space-y-4">
             <CertificatePreview certificate={fullPreviewCert} />
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-beige-200 text-xs">
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print</span>
               </button>
-              <button type="button" onClick={() => downloadCertificatePdf(fullPreviewCert)} className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs">
+              <button
+                type="button"
+                disabled={downloadingKey !== ''}
+                onClick={() => handleExport(fullPreviewCert, 'png', 'modal')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-navy-900/20 bg-cream text-navy-900 text-xs font-medium hover:bg-beige-100 disabled:opacity-50"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+                <span>{downloadingKey === 'modal-png' ? 'Rendering HD…' : 'Download HD Picture'}</span>
+              </button>
+              <button
+                type="button"
+                disabled={downloadingKey !== ''}
+                onClick={() => handleExport(fullPreviewCert, 'pdf', 'modal')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs disabled:opacity-50"
+              >
                 <Download className="w-3.5 h-3.5" />
-                <span>Download PDF</span>
+                <span>{downloadingKey === 'modal-pdf' ? 'Rendering PDF…' : 'Download PDF'}</span>
               </button>
               <button type="button" onClick={() => setFullPreviewCert(null)} className="px-4 py-2 rounded-md border border-beige-200 text-xs">Close</button>
             </div>

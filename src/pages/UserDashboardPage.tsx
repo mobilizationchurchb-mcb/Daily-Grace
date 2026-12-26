@@ -16,6 +16,7 @@ import {
   Bookmark,
   Share2,
   Download,
+  ImageDown,
   Printer,
   Menu,
   X,
@@ -23,7 +24,7 @@ import {
 } from 'lucide-react';
 import { AiGeneratorPanel, type GeneratedDevotionalDraft } from '../components/AiGeneratorPanel';
 import { CertificatePreview } from '../components/CertificatePreview';
-import { downloadCertificatePdf } from '../lib/certificatePdf';
+import { downloadCertificateImage, downloadCertificatePdf } from '../lib/certificatePdf';
 import {
   DEFAULT_APP_NAME,
   DEFAULT_CHURCH_NAME,
@@ -1056,7 +1057,29 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                           </button>
                           <button
                             type="button"
-                            onClick={() => downloadCertificatePdf(cert)}
+                            onClick={async () => {
+                              try {
+                                await downloadCertificateImage(cert);
+                                showToast('HD certificate picture (PNG) downloaded.');
+                              } catch {
+                                showToast('Could not generate HD picture.');
+                              }
+                            }}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-navy-900/20 bg-cream text-navy-900 text-xs font-medium hover:bg-beige-100"
+                          >
+                            <ImageDown className="w-3.5 h-3.5" />
+                            <span>HD Picture</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                await downloadCertificatePdf(cert);
+                                showToast('HD certificate PDF downloaded.');
+                              } catch {
+                                showToast('Could not generate PDF.');
+                              }
+                            }}
                             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -1262,7 +1285,29 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
               </button>
               <button
                 type="button"
-                onClick={() => downloadCertificatePdf(previewCert)}
+                onClick={async () => {
+                  try {
+                    await downloadCertificateImage(previewCert);
+                    showToast('HD certificate picture (PNG) downloaded.');
+                  } catch {
+                    showToast('Could not generate HD picture.');
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-navy-900/20 bg-cream text-navy-900 text-xs font-medium hover:bg-beige-100"
+              >
+                <ImageDown className="w-3.5 h-3.5" />
+                <span>Download HD Picture</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await downloadCertificatePdf(previewCert);
+                    showToast('HD certificate PDF downloaded.');
+                  } catch {
+                    showToast('Could not generate PDF.');
+                  }
+                }}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs font-medium"
               >
                 <Download className="w-3.5 h-3.5" />
