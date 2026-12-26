@@ -1,0 +1,324 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global Hardened Primitives ----
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+    function isBootstrapSuperAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'mobilizationchurchb@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrapSuperAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // ---- Entity Validation Blueprints ----
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'active', 'createdAt']) &&
+        data.uid is string && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.email is string && data.email.size() <= 200 &&
+        data.displayName is string && data.displayName.size() <= 120 &&
+        data.role in ['super_admin', 'admin'] &&
+        data.active is bool &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'username', 'role', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'username', 'email', 'role', 'status', 'preferredLanguage', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() <= 128 && data.uid.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.username is string && data.username.size() > 0 && data.username.size() <= 64 &&
+        isValidOptionalString(data, 'email', 200) &&
+        data.role == 'user' &&
+        data.status in ['pending', 'active', 'deactivated', 'restricted'] &&
+        (!('preferredLanguage' in data) || data.preferredLanguage in ['English', 'Filipino', 'Bisaya']) &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProgram(data) {
+      return data.keys().hasAll(['id', 'title', 'month', 'year', 'description', 'startDate', 'endDate', 'totalDays', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'month', 'year', 'description', 'startDate', 'endDate', 'totalDays', 'coverImage', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 160 &&
+        data.month is int && data.month >= 1 && data.month <= 12 &&
+        data.year is int && data.year >= 2020 && data.year <= 2100 &&
+        data.description is string && data.description.size() <= 1200 &&
+        data.startDate is string && data.startDate.size() <= 32 &&
+        data.endDate is string && data.endDate.size() <= 32 &&
+        data.totalDays is int && data.totalDays >= 1 && data.totalDays <= 30 &&
+        isValidOptionalString(data, 'coverImage', 500) &&
+        data.status in ['draft', 'published', 'completed', 'archived'] &&
+        data.createdBy is string && data.createdBy.size() <= 128 &&
+        data.createdAt is string && data.createdAt.size() <= 64 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidDevotional(data) {
+      return data.keys().hasAll(['id', 'programId', 'dayNumber', 'date', 'title', 'verseReference', 'verseText', 'message', 'application', 'reflection', 'prayer', 'language', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'programId', 'dayNumber', 'date', 'title', 'verseReference', 'verseText', 'message', 'application', 'reflection', 'prayer', 'language', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.programId) &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 30 &&
+        data.date is string && data.date.size() <= 32 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
+        data.verseReference is string && data.verseReference.size() <= 120 &&
+        data.verseText is string && data.verseText.size() <= 1200 &&
+        data.message is string && data.message.size() <= 8000 &&
+        data.application is string && data.application.size() <= 2000 &&
+        data.reflection is string && data.reflection.size() <= 1200 &&
+        data.prayer is string && data.prayer.size() <= 2500 &&
+        data.language in ['English', 'Filipino', 'Bisaya'] &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidProgress(data) {
+      return data.keys().hasAll(['id', 'userId', 'programId', 'devotionalId', 'dayNumber', 'completed', 'completedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'programId', 'devotionalId', 'dayNumber', 'completed', 'favorite', 'completedAt']) &&
+        data.id is string && data.id.size() > 0 && data.id.size() <= 200 &&
+        isValidId(data.userId) &&
+        isValidId(data.programId) &&
+        isValidId(data.devotionalId) &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 30 &&
+        data.completed is bool &&
+        (!('favorite' in data) || data.favorite is bool) &&
+        data.completedAt is string && data.completedAt.size() <= 64;
+    }
+
+    function isValidCertificate(data) {
+      return data.keys().hasAll(['certificateNumber', 'userId', 'recipientName', 'programId', 'programTitle', 'monthYear', 'completedDays', 'templateId', 'organizationName', 'leftSignatoryName', 'leftSignatoryPosition', 'rightSignatoryName', 'rightSignatoryPosition', 'status', 'issuedBy', 'issuedAt']) &&
+        data.keys().hasOnly(['certificateNumber', 'userId', 'recipientName', 'programId', 'programTitle', 'monthYear', 'completedDays', 'templateId', 'organizationName', 'bibleVerse', 'leftSignatoryName', 'leftSignatoryPosition', 'rightSignatoryName', 'rightSignatoryPosition', 'status', 'revocationReason', 'issuedBy', 'issuedAt']) &&
+        isValidId(data.certificateNumber) &&
+        isValidId(data.userId) &&
+        data.recipientName is string && data.recipientName.size() <= 140 &&
+        isValidId(data.programId) &&
+        data.programTitle is string && data.programTitle.size() <= 180 &&
+        data.monthYear is string && data.monthYear.size() <= 60 &&
+        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 30 &&
+        data.templateId is int && data.templateId >= 1 && data.templateId <= 50 &&
+        data.organizationName is string && data.organizationName.size() <= 160 &&
+        isValidOptionalString(data, 'bibleVerse', 400) &&
+        data.leftSignatoryName is string && data.leftSignatoryName.size() <= 120 &&
+        data.leftSignatoryPosition is string && data.leftSignatoryPosition.size() <= 120 &&
+        data.rightSignatoryName is string && data.rightSignatoryName.size() <= 120 &&
+        data.rightSignatoryPosition is string && data.rightSignatoryPosition.size() <= 120 &&
+        data.status in ['valid', 'revoked'] &&
+        isValidOptionalString(data, 'revocationReason', 400) &&
+        data.issuedBy is string && data.issuedBy.size() <= 128 &&
+        data.issuedAt is string && data.issuedAt.size() <= 64;
+    }
+
+    function isValidVerification(data) {
+      return data.keys().hasAll(['certificateNumber', 'status', 'recipientName', 'programTitle', 'monthYear', 'completedDays', 'issuedAt', 'organizationName']) &&
+        data.keys().hasOnly(['certificateNumber', 'status', 'recipientName', 'programTitle', 'monthYear', 'completedDays', 'issuedAt', 'organizationName']) &&
+        isValidId(data.certificateNumber) &&
+        data.status in ['valid', 'revoked'] &&
+        data.recipientName is string && data.recipientName.size() <= 140 &&
+        data.programTitle is string && data.programTitle.size() <= 180 &&
+        data.monthYear is string && data.monthYear.size() <= 60 &&
+        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 30 &&
+        data.issuedAt is string && data.issuedAt.size() <= 64 &&
+        data.organizationName is string && data.organizationName.size() <= 160;
+    }
+
+    function isValidTemplate(data) {
+      return data.keys().hasAll(['templateId', 'name', 'category', 'isDefault', 'updatedAt']) &&
+        data.keys().hasOnly(['templateId', 'name', 'category', 'isDefault', 'updatedAt']) &&
+        data.templateId is int && data.templateId >= 1 && data.templateId <= 50 &&
+        data.name is string && data.name.size() <= 120 &&
+        data.category is string && data.category.size() <= 80 &&
+        data.isDefault is bool &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidSignatory(data) {
+      return data.keys().hasAll(['id', 'fullName', 'position', 'slot', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'fullName', 'position', 'slot', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.fullName is string && data.fullName.size() <= 120 &&
+        data.position is string && data.position.size() <= 120 &&
+        data.slot in ['left', 'right', 'library'] &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAiUsage(data) {
+      return data.keys().hasAll(['id', 'userId', 'userName', 'kind', 'language', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'userName', 'kind', 'language', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.userId is string && data.userId.size() <= 128 &&
+        data.userName is string && data.userName.size() <= 120 &&
+        data.kind in ['devotional', 'prayer', 'title'] &&
+        data.language in ['English', 'Filipino', 'Bisaya'] &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    function isValidAppSetting(data) {
+      return data.keys().hasAll(['appName', 'organizationName', 'defaultLanguage', 'defaultParagraphLength', 'defaultTemplateId', 'autoIssueCertificates', 'maintenanceMode', 'registrationEnabled', 'aiEnabled', 'maxAiPerDay', 'maxAiPerMonth', 'maxAiPerProgram', 'maxDevotionalWords', 'maxPrayerWords', 'updatedAt']) &&
+        data.keys().hasOnly(['appName', 'organizationName', 'defaultLanguage', 'defaultParagraphLength', 'defaultTemplateId', 'autoIssueCertificates', 'maintenanceMode', 'registrationEnabled', 'aiEnabled', 'maxAiPerDay', 'maxAiPerMonth', 'maxAiPerProgram', 'maxDevotionalWords', 'maxPrayerWords', 'updatedAt']) &&
+        data.appName is string && data.appName.size() <= 120 &&
+        data.organizationName is string && data.organizationName.size() <= 160 &&
+        data.defaultLanguage in ['English', 'Filipino', 'Bisaya'] &&
+        data.defaultParagraphLength is int && data.defaultParagraphLength >= 1 && data.defaultParagraphLength <= 3 &&
+        data.defaultTemplateId is int && data.defaultTemplateId >= 1 && data.defaultTemplateId <= 50 &&
+        data.autoIssueCertificates is bool &&
+        data.maintenanceMode is bool &&
+        data.registrationEnabled is bool &&
+        data.aiEnabled is bool &&
+        data.maxAiPerDay is int && data.maxAiPerDay >= 0 && data.maxAiPerDay <= 500 &&
+        data.maxAiPerMonth is int && data.maxAiPerMonth >= 0 && data.maxAiPerMonth <= 5000 &&
+        data.maxAiPerProgram is int && data.maxAiPerProgram >= 0 && data.maxAiPerProgram <= 5000 &&
+        data.maxDevotionalWords is int && data.maxDevotionalWords >= 50 && data.maxDevotionalWords <= 2000 &&
+        data.maxPrayerWords is int && data.maxPrayerWords >= 25 && data.maxPrayerWords <= 1000 &&
+        data.updatedAt is string && data.updatedAt.size() <= 64;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'actorUid', 'actorEmail', 'action', 'target', 'details', 'createdAt']) &&
+        isValidId(data.id) &&
+        data.actorUid is string && data.actorUid.size() <= 128 &&
+        data.actorEmail is string && data.actorEmail.size() <= 200 &&
+        data.action is string && data.action.size() <= 120 &&
+        data.target is string && data.target.size() <= 200 &&
+        data.details is string && data.details.size() <= 800 &&
+        data.createdAt is string && data.createdAt.size() <= 64;
+    }
+
+    // ---- Collection Rules ----
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isOwner(adminId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isBootstrapSuperAdmin() && isValidAdmin(incoming()) && incoming().uid == adminId;
+      allow update: if isValidId(adminId) && isValidAdmin(incoming()) && isBootstrapSuperAdmin() && incoming().uid == existing().uid;
+      allow delete: if isValidId(adminId) && isBootstrapSuperAdmin();
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(userId) && isAdmin() && isValidUser(incoming()) && incoming().uid == userId;
+      allow update: if isValidId(userId) && isValidUser(incoming()) && (
+        isAdmin() ||
+        (isOwner(userId) && incoming().uid == existing().uid && incoming().role == existing().role && incoming().status == existing().status && incoming().createdAt == existing().createdAt && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'preferredLanguage', 'updatedAt']))
+      );
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    match /monthlyPrograms/{programId} {
+      allow get: if isValidId(programId) && (isAdmin() || existing().status in ['published', 'completed']);
+      allow list: if isAdmin() || resource.data.status in ['published', 'completed'];
+      allow create: if isValidId(programId) && isAdmin() && isValidProgram(incoming()) && incoming().id == programId;
+      allow update: if isValidId(programId) && isValidProgram(incoming()) && isAdmin() && incoming().id == existing().id && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidId(programId) && isAdmin();
+    }
+
+    match /devotionals/{devotionalId} {
+      allow get: if isValidId(devotionalId) && (isAdmin() || (exists(/databases/$(database)/documents/monthlyPrograms/$(existing().programId)) && get(/databases/$(database)/documents/monthlyPrograms/$(existing().programId)).data.status in ['published', 'completed']));
+      allow list: if isAdmin();
+      allow create: if isValidId(devotionalId) && isAdmin() && isValidDevotional(incoming()) && incoming().id == devotionalId;
+      allow update: if isValidId(devotionalId) && isValidDevotional(incoming()) && isAdmin() && incoming().id == existing().id;
+      allow delete: if isValidId(devotionalId) && isAdmin();
+    }
+
+    match /userProgress/{progressId} {
+      allow get: if isValidId(progressId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(progressId) && isSignedIn() && isValidProgress(incoming()) && (isAdmin() || incoming().userId == request.auth.uid);
+      allow update: if isValidId(progressId) && isValidProgress(incoming()) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid && incoming().userId == existing().userId && incoming().programId == existing().programId && incoming().diff(existing()).affectedKeys().hasOnly(['favorite']))
+      );
+      allow delete: if isValidId(progressId) && isAdmin();
+    }
+
+    match /certificates/{certificateId} {
+      allow get: if isValidId(certificateId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(certificateId) && isAdmin() && isValidCertificate(incoming()) && incoming().certificateNumber == certificateId;
+      allow update: if isValidId(certificateId) && isValidCertificate(incoming()) && isAdmin() && incoming().certificateNumber == existing().certificateNumber && incoming().issuedAt == existing().issuedAt;
+      allow delete: if isValidId(certificateId) && isAdmin();
+    }
+
+    match /certificateVerifications/{certNumber} {
+      allow get: if isValidId(certNumber);
+      allow list: if isAdmin();
+      allow create: if isValidId(certNumber) && isAdmin() && isValidVerification(incoming()) && incoming().certificateNumber == certNumber;
+      allow update: if isValidId(certNumber) && isValidVerification(incoming()) && isAdmin() && incoming().certificateNumber == existing().certificateNumber;
+      allow delete: if isValidId(certNumber) && isAdmin();
+    }
+
+    match /certificateTemplates/{templateId} {
+      allow get: if isValidId(templateId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(templateId) && isAdmin() && isValidTemplate(incoming());
+      allow update: if isValidId(templateId) && isValidTemplate(incoming()) && isAdmin();
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    match /signatories/{signatoryId} {
+      allow get: if isValidId(signatoryId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(signatoryId) && isAdmin() && isValidSignatory(incoming()) && incoming().id == signatoryId;
+      allow update: if isValidId(signatoryId) && isValidSignatory(incoming()) && isAdmin() && incoming().id == existing().id;
+      allow delete: if isValidId(signatoryId) && isAdmin();
+    }
+
+    match /aiUsage/{usageId} {
+      allow get: if isValidId(usageId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(usageId) && isAdmin() && isValidAiUsage(incoming());
+      allow update: if false;
+      allow delete: if isValidId(usageId) && isAdmin();
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(settingId) && isAdmin() && isValidAppSetting(incoming());
+      allow update: if isValidId(settingId) && isValidAppSetting(incoming()) && isAdmin();
+      allow delete: if isValidId(settingId) && isAdmin();
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isAdmin() && isValidAuditLog(incoming()) && incoming().id == logId;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // Startup connectivity check path
+    match /test/connection {
+      allow read: if false;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Daily Grace Devotional",
+  "description": "A Christian daily devotional platform with separate Admin and User portals, interactive monthly reading calendar, Gemini AI devotional and prayer generators, and 50 downloadable certificate templates with public verification.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

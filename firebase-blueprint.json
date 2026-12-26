@@ -1,0 +1,263 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized administrator account mapped by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["super_admin", "admin"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "active", "createdAt"]
+    },
+    "User": {
+      "title": "User",
+      "description": "Registered devotional member profile synchronized for administration.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "username": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_.\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["user"] },
+        "status": { "type": "string", "enum": ["pending", "active", "deactivated", "restricted"] },
+        "preferredLanguage": { "type": "string", "enum": ["English", "Filipino", "Bisaya"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "username", "role", "status", "createdAt", "updatedAt"]
+    },
+    "MonthlyProgram": {
+      "title": "MonthlyProgram",
+      "description": "1 to 30 day monthly devotional program.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "month": { "type": "integer" },
+        "year": { "type": "integer" },
+        "description": { "type": "string", "maxLength": 1200 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "totalDays": { "type": "integer" },
+        "coverImage": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["draft", "published", "completed", "archived"] },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "month", "year", "description", "startDate", "endDate", "totalDays", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Devotional": {
+      "title": "Devotional",
+      "description": "Individual daily devotional entry inside a monthly program.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayNumber": { "type": "integer" },
+        "date": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "maxLength": 180 },
+        "verseReference": { "type": "string", "maxLength": 120 },
+        "verseText": { "type": "string", "maxLength": 1200 },
+        "message": { "type": "string", "maxLength": 8000 },
+        "application": { "type": "string", "maxLength": 2000 },
+        "reflection": { "type": "string", "maxLength": 1200 },
+        "prayer": { "type": "string", "maxLength": 2500 },
+        "language": { "type": "string", "enum": ["English", "Filipino", "Bisaya"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "programId", "dayNumber", "date", "title", "verseReference", "verseText", "message", "application", "reflection", "prayer", "language", "updatedAt"]
+    },
+    "UserProgress": {
+      "title": "UserProgress",
+      "description": "Per-user completion record for a specific program day.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 200 },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "devotionalId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dayNumber": { "type": "integer" },
+        "completed": { "type": "boolean" },
+        "favorite": { "type": "boolean" },
+        "completedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "programId", "devotionalId", "dayNumber", "completed", "completedAt"]
+    },
+    "Certificate": {
+      "title": "Certificate",
+      "description": "Official completion certificate issued by an administrator.",
+      "type": "object",
+      "properties": {
+        "certificateNumber": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientName": { "type": "string", "maxLength": 140 },
+        "programId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "programTitle": { "type": "string", "maxLength": 180 },
+        "monthYear": { "type": "string", "maxLength": 60 },
+        "completedDays": { "type": "integer" },
+        "templateId": { "type": "integer" },
+        "organizationName": { "type": "string", "maxLength": 160 },
+        "bibleVerse": { "type": "string", "maxLength": 400 },
+        "leftSignatoryName": { "type": "string", "maxLength": 120 },
+        "leftSignatoryPosition": { "type": "string", "maxLength": 120 },
+        "rightSignatoryName": { "type": "string", "maxLength": 120 },
+        "rightSignatoryPosition": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "revocationReason": { "type": "string", "maxLength": 400 },
+        "issuedBy": { "type": "string", "maxLength": 128 },
+        "issuedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["certificateNumber", "userId", "recipientName", "programId", "programTitle", "monthYear", "completedDays", "templateId", "organizationName", "leftSignatoryName", "leftSignatoryPosition", "rightSignatoryName", "rightSignatoryPosition", "status", "issuedBy", "issuedAt"]
+    },
+    "CertificateVerification": {
+      "title": "CertificateVerification",
+      "description": "Public non-PII verification index for issued certificates.",
+      "type": "object",
+      "properties": {
+        "certificateNumber": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "status": { "type": "string", "enum": ["valid", "revoked"] },
+        "recipientName": { "type": "string", "maxLength": 140 },
+        "programTitle": { "type": "string", "maxLength": 180 },
+        "monthYear": { "type": "string", "maxLength": 60 },
+        "completedDays": { "type": "integer" },
+        "issuedAt": { "type": "string", "maxLength": 64 },
+        "organizationName": { "type": "string", "maxLength": 160 }
+      },
+      "required": ["certificateNumber", "status", "recipientName", "programTitle", "monthYear", "completedDays", "issuedAt", "organizationName"]
+    },
+    "CertificateTemplate": {
+      "title": "CertificateTemplate",
+      "description": "Metadata and default customization for the 50 certificate designs.",
+      "type": "object",
+      "properties": {
+        "templateId": { "type": "integer" },
+        "name": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 80 },
+        "isDefault": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["templateId", "name", "category", "isDefault", "updatedAt"]
+    },
+    "Signatory": {
+      "title": "Signatory",
+      "description": "Official signatory profile for certificates.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "position": { "type": "string", "maxLength": 120 },
+        "slot": { "type": "string", "enum": ["left", "right", "library"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "fullName", "position", "slot", "updatedAt"]
+    },
+    "AiUsage": {
+      "title": "AiUsage",
+      "description": "Audit log of AI generation usage for quota tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 120 },
+        "kind": { "type": "string", "enum": ["devotional", "prayer", "title"] },
+        "language": { "type": "string", "enum": ["English", "Filipino", "Bisaya"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "kind", "language", "createdAt"]
+    },
+    "AppSetting": {
+      "title": "AppSetting",
+      "description": "Application configuration managed by administrators.",
+      "type": "object",
+      "properties": {
+        "appName": { "type": "string", "maxLength": 120 },
+        "organizationName": { "type": "string", "maxLength": 160 },
+        "defaultLanguage": { "type": "string", "enum": ["English", "Filipino", "Bisaya"] },
+        "defaultParagraphLength": { "type": "integer" },
+        "defaultTemplateId": { "type": "integer" },
+        "autoIssueCertificates": { "type": "boolean" },
+        "maintenanceMode": { "type": "boolean" },
+        "registrationEnabled": { "type": "boolean" },
+        "aiEnabled": { "type": "boolean" },
+        "maxAiPerDay": { "type": "integer" },
+        "maxAiPerMonth": { "type": "integer" },
+        "maxAiPerProgram": { "type": "integer" },
+        "maxDevotionalWords": { "type": "integer" },
+        "maxPrayerWords": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appName", "organizationName", "defaultLanguage", "defaultParagraphLength", "defaultTemplateId", "autoIssueCertificates", "maintenanceMode", "registrationEnabled", "aiEnabled", "maxAiPerDay", "maxAiPerMonth", "maxAiPerProgram", "maxDevotionalWords", "maxPrayerWords", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable record of administrative actions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 200 },
+        "action": { "type": "string", "maxLength": 120 },
+        "target": { "type": "string", "maxLength": 200 },
+        "details": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUid", "actorEmail", "action", "target", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminId}": {
+      "schema": { "$ref": "Admin" },
+      "description": "Authorized Super Admin and Admin records."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "User" },
+      "description": "Registered member records (restricted to owner/admin)."
+    },
+    "/monthlyPrograms/{programId}": {
+      "schema": { "$ref": "MonthlyProgram" },
+      "description": "Monthly 1–30 day devotional programs."
+    },
+    "/devotionals/{devotionalId}": {
+      "schema": { "$ref": "Devotional" },
+      "description": "Daily devotional entries linked to monthly programs."
+    },
+    "/userProgress/{progressId}": {
+      "schema": { "$ref": "UserProgress" },
+      "description": "Individual devotional completion and favorite records."
+    },
+    "/certificates/{certificateId}": {
+      "schema": { "$ref": "Certificate" },
+      "description": "Issued completion certificates."
+    },
+    "/certificateVerifications/{certNumber}": {
+      "schema": { "$ref": "CertificateVerification" },
+      "description": "Public non-PII verification index."
+    },
+    "/certificateTemplates/{templateId}": {
+      "schema": { "$ref": "CertificateTemplate" },
+      "description": "50 certificate templates metadata."
+    },
+    "/signatories/{signatoryId}": {
+      "schema": { "$ref": "Signatory" },
+      "description": "Official certificate signatories."
+    },
+    "/aiUsage/{usageId}": {
+      "schema": { "$ref": "AiUsage" },
+      "description": "AI devotional and prayer generation usage log."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "AppSetting" },
+      "description": "Global application and AI quota configuration."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "AuditLog" },
+      "description": "Immutable administrative activity audit trail."
+    }
+  }
+}
