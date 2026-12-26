@@ -70,6 +70,8 @@ export interface MonthlyProgram {
   completerCount?: number;
 }
 
+export type DevotionalAccessStatus = 'open' | 'locked';
+
 export interface DevotionalEntry {
   id: string;
   programId: string;
@@ -83,6 +85,7 @@ export interface DevotionalEntry {
   reflection: string;
   prayer: string;
   language: LanguageOption;
+  publishStatus?: DevotionalAccessStatus;
   updatedAt: string;
 }
 

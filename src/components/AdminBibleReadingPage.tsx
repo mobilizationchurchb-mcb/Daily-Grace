@@ -1,8 +1,8 @@
 import { useEffect, useState, useMemo } from 'react';
-import { BookOpen, Sparkles, RefreshCw, Save, ChevronRight, Check } from 'lucide-react';
+import { BookOpen, Sparkles, RefreshCw, Save, ChevronRight, Check, Lock, Unlock } from 'lucide-react';
 import { BIBLE_BOOKS, OLD_TESTAMENT_BOOKS, NEW_TESTAMENT_BOOKS, MONTH_NAMES, type BibleBook, type Testament } from '../lib/bibleBooks';
 import { syncProgramToFirestore, syncDevotionalToFirestore } from '../lib/firestoreSync';
-import type { DevotionalTone, LanguageOption, MonthlyProgram } from '../types';
+import type { DevotionalAccessStatus, DevotionalTone, LanguageOption, MonthlyProgram } from '../types';
 
 interface ChapterTitleItem {
   chapter: number;
@@ -43,6 +43,7 @@ export function AdminBibleReadingPage({
   const [language, setLanguage] = useState<LanguageOption>('English');
   const [tone, setTone] = useState<DevotionalTone>('Encouraging');
   const [prayerLength, setPrayerLength] = useState<'Short' | 'Medium' | 'Long'>('Medium');
+  const [publishStatus, setPublishStatus] = useState<DevotionalAccessStatus>('open');
 
   // Bible browser state
   const [testament, setTestament] = useState<Testament>('Old Testament');
@@ -231,6 +232,7 @@ export function AdminBibleReadingPage({
           year: selectedYear,
           dayNumber: targetDay,
           language,
+          publishStatus,
           ...draft,
         }),
       });
@@ -242,14 +244,15 @@ export function AdminBibleReadingPage({
       await syncProgramToFirestore(json.program).catch(() => {});
       await syncDevotionalToFirestore(json.devotional).catch(() => {});
       await onRefresh();
-      const label = `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} · Day ${targetDay}`;
+      const modeText = publishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)';
+      const label = `${MONTH_NAMES[selectedMonth - 1]} ${selectedYear} · Day ${targetDay} · ${modeText}`;
       setSavedNotice(
         json.createdProgram
           ? `Created program "${json.program.title}" and saved to ${label}.`
           : `Saved to ${json.program.title} (${label}).`,
       );
       onToast(`Saved devotional to ${label}.`);
-      setTargetDay((d) => (d < 30 ? d + 1 : 30));
+      setTargetDay((d) => (d < 31 ? d + 1 : 31));
     } catch {
       setError('Network error while saving devotional.');
     } finally {
@@ -305,13 +308,13 @@ export function AdminBibleReadingPage({
           </label>
 
           <label className="space-y-1">
-            <span className="font-medium text-navy-900">Day Slot (1–30)</span>
+            <span className="font-medium text-navy-900">Day Slot (1–31)</span>
             <input
               type="number"
               min={1}
-              max={30}
+              max={31}
               value={targetDay}
-              onChange={(e) => setTargetDay(Math.min(30, Math.max(1, Number(e.target.value))))}
+              onChange={(e) => setTargetDay(Math.min(31, Math.max(1, Number(e.target.value))))}
               className="w-full rounded-md border border-beige-200 bg-cream px-2.5 py-2 text-sm text-navy-900 tabular-nums"
             />
           </label>
@@ -356,24 +359,56 @@ export function AdminBibleReadingPage({
           </label>
         </div>
 
-        {/* Paragraph Count Option (1 / 2 / 3) */}
-        <div className="flex flex-wrap items-center gap-3 pt-1">
-          <span className="text-xs font-medium text-navy-900">Devotional Length:</span>
-          <div className="inline-flex items-center gap-1 p-1 rounded-md bg-beige-100">
-            {([1, 2, 3] as const).map((count) => (
+        {/* Paragraph Count (1 / 2 / 3) & Publish Access (Open / Future Lock) */}
+        <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-medium text-navy-900">Devotional Length:</span>
+            <div className="inline-flex items-center gap-1 p-1 rounded-md bg-beige-100">
+              {([1, 2, 3] as const).map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  onClick={() => setParagraphs(count)}
+                  className={`px-3.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                    paragraphs === count
+                      ? 'bg-navy-900 text-white'
+                      : 'text-navy-900 hover:bg-white'
+                  }`}
+                >
+                  {count} {count === 1 ? 'Paragraph' : 'Paragraphs'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-xs font-medium text-navy-900">Publish Access:</span>
+            <div className="inline-flex items-center gap-1 p-1 rounded-md bg-beige-100">
               <button
-                key={count}
                 type="button"
-                onClick={() => setParagraphs(count)}
-                className={`px-3.5 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
-                  paragraphs === count
-                    ? 'bg-navy-900 text-white'
+                onClick={() => setPublishStatus('open')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                  publishStatus === 'open'
+                    ? 'bg-emerald-700 text-white'
                     : 'text-navy-900 hover:bg-white'
                 }`}
               >
-                {count} {count === 1 ? 'Paragraph' : 'Paragraphs'}
+                <Unlock className="w-3.5 h-3.5" />
+                <span>Open (Live)</span>
               </button>
-            ))}
+              <button
+                type="button"
+                onClick={() => setPublishStatus('locked')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors whitespace-nowrap ${
+                  publishStatus === 'locked'
+                    ? 'bg-amber-700 text-white'
+                    : 'text-navy-900 hover:bg-white'
+                }`}
+              >
+                <Lock className="w-3.5 h-3.5" />
+                <span>Close (Future Lock)</span>
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -624,7 +659,10 @@ export function AdminBibleReadingPage({
 
                     <div className="pt-2 flex flex-wrap items-center justify-between gap-3">
                       <p className="text-xs text-slate-500">
-                        Will save to <strong>{MONTH_NAMES[selectedMonth - 1]} {selectedYear}</strong> · Day <strong>{targetDay}</strong>
+                        Will save to <strong>{MONTH_NAMES[selectedMonth - 1]} {selectedYear}</strong> · Day <strong>{targetDay}</strong> as{' '}
+                        <strong className={publishStatus === 'locked' ? 'text-amber-700' : 'text-emerald-700'}>
+                          {publishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)'}
+                        </strong>
                       </p>
                       <button
                         type="button"

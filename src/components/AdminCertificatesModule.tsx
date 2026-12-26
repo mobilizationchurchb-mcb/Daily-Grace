@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { Award, Download, Printer, Ban, Check, Eye } from 'lucide-react';
+import { Award, Download, Printer, Ban, Check, Eye, Trash2 } from 'lucide-react';
 import { CertificatePreview } from './CertificatePreview';
 import { CERTIFICATE_CATEGORIES, CERTIFICATE_TEMPLATES, type CertificateCategory } from '../lib/certificateTemplates';
 import { downloadCertificatePdf } from '../lib/certificatePdf';
-import { syncCertificateToFirestore } from '../lib/firestoreSync';
+import { deleteCertificateFromFirestore, syncCertificateToFirestore } from '../lib/firestoreSync';
 import type {
   AppSettings,
   CertificateRecord,
@@ -61,9 +61,11 @@ export function AdminCertificatesModule({
   const [overrideCompletion, setOverrideCompletion] = useState(false);
   const [issuing, setIssuing] = useState(false);
 
-  // Revoke modal state
+  // Revoke & Delete modal state
   const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<CertificateRecord | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [fullPreviewCert, setFullPreviewCert] = useState<CertificateRecord | null>(null);
 
   const selectedProgram = programs.find((p) => p.id === programId) || programs[0];
@@ -149,6 +151,31 @@ export function AdminCertificatesModule({
       setRevokeTarget(null);
       setRevokeReason('');
       await onRefresh();
+    }
+  }
+
+  async function handleConfirmDeleteCertificate() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      const headers = await authHeaders();
+      const resp = await fetch(`/api/admin/certificates/${encodeURIComponent(deleteTarget.certificateNumber)}`, {
+        method: 'DELETE',
+        headers,
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        onToast(data.error || 'Could not delete certificate.');
+        return;
+      }
+      await deleteCertificateFromFirestore(deleteTarget.certificateNumber).catch(() => {});
+      onToast(`Certificate ${deleteTarget.certificateNumber} deleted.`);
+      setDeleteTarget(null);
+      await onRefresh();
+    } catch {
+      onToast('Network error while deleting certificate.');
+    } finally {
+      setDeleting(false);
     }
   }
 
@@ -439,10 +466,19 @@ export function AdminCertificatesModule({
                           <Download className="w-3.5 h-3.5" />
                         </button>
                         {cert.status === 'valid' && (
-                          <button type="button" onClick={() => setRevokeTarget(cert.certificateNumber)} className="p-1.5 rounded border border-red-200 text-red-700 hover:bg-red-50" title="Revoke">
+                          <button type="button" onClick={() => setRevokeTarget(cert.certificateNumber)} className="p-1.5 rounded border border-amber-200 text-amber-700 hover:bg-amber-50" title="Revoke">
                             <Ban className="w-3.5 h-3.5" />
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(cert)}
+                          className="inline-flex items-center gap-1 px-2 py-1.5 rounded border border-red-200 text-red-700 hover:bg-red-50 text-xs"
+                          title={`Delete ${cert.certificateNumber}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Delete</span>
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -467,7 +503,39 @@ export function AdminCertificatesModule({
             />
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setRevokeTarget(null)} className="px-4 py-2 rounded-md border border-beige-200 text-xs">Cancel</button>
-              <button type="button" onClick={handleConfirmRevoke} className="px-4 py-2 rounded-md bg-red-700 text-white text-xs font-medium">Confirm Revoke</button>
+              <button type="button" onClick={handleConfirmRevoke} className="px-4 py-2 rounded-md bg-amber-700 text-white text-xs font-medium">Confirm Revoke</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Certificate Modal */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45">
+          <div className="bg-white rounded-xl max-w-md w-full p-6 space-y-4 border border-beige-200 shadow-xl">
+            <h3 className="font-serif text-2xl font-semibold text-navy-900">Delete Certificate</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              Permanently delete certificate <strong className="font-mono text-xs">{deleteTarget.certificateNumber}</strong> for{' '}
+              <strong>{deleteTarget.recipientName}</strong> ({deleteTarget.programTitle})? Public verification for this certificate number will stop working.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="px-4 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDeleteCertificate}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-red-700 text-white text-xs font-medium hover:bg-red-800 disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deleting ? 'Deleting…' : 'Delete Certificate'}</span>
+              </button>
             </div>
           </div>
         </div>

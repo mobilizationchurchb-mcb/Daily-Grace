@@ -19,6 +19,7 @@ import {
   Printer,
   Menu,
   X,
+  Lock,
 } from 'lucide-react';
 import { AiGeneratorPanel, type GeneratedDevotionalDraft } from '../components/AiGeneratorPanel';
 import { CertificatePreview } from '../components/CertificatePreview';
@@ -91,7 +92,9 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
       setData(payload);
       setEditFullName(payload.user.fullName);
       setEditLang(payload.user.preferredLanguage);
-      if (!selectedProgramId && payload.programs.length > 0) {
+      if (payload.programs.length === 0) {
+        setSelectedProgramId('');
+      } else if (!selectedProgramId || !payload.programs.some((p) => p.id === selectedProgramId)) {
         const active = payload.programs.find((p) => p.status === 'published') || payload.programs[0];
         setSelectedProgramId(active.id);
       }
@@ -134,22 +137,16 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
   const completionPct = Math.min(100, Math.round((completedCount / Math.max(1, totalDays)) * 100));
 
   const currentDevotional = useMemo(
-    () => programDevotionals.find((d) => d.dayNumber === selectedDay) || programDevotionals[0] || null,
+    () => programDevotionals.find((d) => d.dayNumber === selectedDay) || null,
     [programDevotionals, selectedDay],
   );
 
   const currentDayProgress = useMemo(
-    () => programProgress.find((p) => p.dayNumber === (currentDevotional?.dayNumber || selectedDay)),
-    [programProgress, currentDevotional, selectedDay],
+    () => programProgress.find((p) => p.dayNumber === selectedDay),
+    [programProgress, selectedDay],
   );
 
-  const todayIso = new Date().toISOString().slice(0, 10);
-  const isSelectedFuture = Boolean(
-    currentDevotional &&
-      activeProgram &&
-      todayIso >= activeProgram.startDate &&
-      currentDevotional.date > todayIso,
-  );
+  const isSelectedLocked = currentDevotional?.publishStatus === 'locked';
 
   function showToast(msg: string) {
     setActionToast(msg);
@@ -439,24 +436,30 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                   <p className="text-sm text-white/80 max-w-xl leading-relaxed">
                     {activeProgram?.description || 'Explore today’s Scripture reading and keep growing in grace.'}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => setTab('reading')}
-                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-gold-500 text-navy-950 text-sm font-semibold hover:bg-gold-400 transition-colors"
-                  >
-                    <BookOpen className="w-4 h-4" />
-                    <span>Open Day {currentDevotional?.dayNumber || 1} Devotional</span>
-                  </button>
+                  {activeProgram ? (
+                    <button
+                      type="button"
+                      onClick={() => setTab('reading')}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 rounded-md bg-gold-500 text-navy-950 text-sm font-semibold hover:bg-gold-400 transition-colors"
+                    >
+                      <BookOpen className="w-4 h-4" />
+                      <span>Open Day {selectedDay} Devotional</span>
+                    </button>
+                  ) : (
+                    <p className="text-xs text-gold-200">
+                      No published devotional program is currently active. Check back soon.
+                    </p>
+                  )}
                 </div>
               </div>
 
               {/* Clean Metric Strip (no nested pill boxes) */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 {[
-                  { label: 'Current Day', value: `Day ${currentDevotional?.dayNumber || 1}` },
+                  { label: 'Selected Day', value: `Day ${selectedDay}` },
                   { label: 'Completed Days', value: `${completedCount} / ${totalDays}` },
                   { label: 'Remaining Days', value: `${remainingDays}` },
-                  { label: 'Certificate Status', value: activeCert ? 'Issued' : completedCount >= totalDays ? 'Eligible' : 'In Progress' },
+                  { label: 'Certificate Status', value: activeCert ? 'Issued' : activeProgram && completedCount >= totalDays ? 'Eligible' : 'In Progress' },
                 ].map((stat) => (
                   <div key={stat.label} className="bg-white border border-beige-200 rounded-lg p-4 sm:p-5">
                     <p className="text-xs text-slate-500">{stat.label}</p>
@@ -492,16 +495,23 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                       Day {currentDevotional.dayNumber} · {currentDevotional.date} · {currentDevotional.verseReference}
                     </p>
                     <h3 className="font-serif text-3xl font-semibold text-navy-900">{currentDevotional.title}</h3>
-                    <p className="font-serif italic text-base text-slate-700">
-                      &ldquo;{currentDevotional.verseText}&rdquo;
-                    </p>
+                    {isSelectedLocked ? (
+                      <p className="inline-flex items-center gap-1.5 text-sm text-amber-800">
+                        <Lock className="w-4 h-4 shrink-0" />
+                        <span>Closed (Future Lock) — waiting for the administrator to open this reading.</span>
+                      </p>
+                    ) : (
+                      <p className="font-serif italic text-base text-slate-700">
+                        &ldquo;{currentDevotional.verseText}&rdquo;
+                      </p>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => setTab('reading')}
                     className="px-5 py-2.5 rounded-md bg-navy-900 text-white text-sm font-medium hover:bg-navy-800 whitespace-nowrap shrink-0"
                   >
-                    Read Now
+                    {isSelectedLocked ? 'View Status' : 'Read Now'}
                   </button>
                 </div>
               )}
@@ -511,11 +521,168 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
           {/* 2. DAILY DEVOTIONAL READER */}
           {tab === 'reading' && (
             <div className="space-y-6">
-              {!currentDevotional ? (
+              {!activeProgram ? (
                 <div className="bg-white border border-beige-200 rounded-xl p-12 text-center space-y-2">
-                  <p className="font-serif text-2xl text-navy-900">No devotional added for this day yet</p>
-                  <p className="text-xs text-slate-500">Check back once the administrator publishes today&apos;s entry.</p>
+                  <p className="font-serif text-2xl text-navy-900">No published devotional program yet</p>
+                  <p className="text-xs text-slate-500">Once the administrator publishes a monthly program, Days 1–30/31 will appear here.</p>
                 </div>
+              ) : (
+                <>
+                  {/* Day 1-30/31 Quick Selector Bar */}
+                  <div className="bg-white border border-beige-200 rounded-xl p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-medium text-navy-900">
+                          {activeProgram.title} · Select Day (1–{totalDays})
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Open (Live) days can be read and completed immediately. Future Lock days remain closed until reopened.
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={selectedDay <= 1}
+                          onClick={() => setSelectedDay((d) => Math.max(1, d - 1))}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                        >
+                          <ChevronLeft className="w-3.5 h-3.5" />
+                          <span>Prev</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selectedDay >= totalDays}
+                          onClick={() => setSelectedDay((d) => Math.min(totalDays, d + 1))}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                        >
+                          <span>Next</span>
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {Array.from({ length: totalDays }, (_, i) => i + 1).map((dayNum) => {
+                        const entry = programDevotionals.find((d) => d.dayNumber === dayNum);
+                        const isCompleted = completedDaysSet.has(dayNum);
+                        const isLocked = entry?.publishStatus === 'locked';
+                        const isLive = Boolean(entry) && !isLocked;
+                        const isActive = dayNum === selectedDay;
+                        return (
+                          <button
+                            key={dayNum}
+                            type="button"
+                            onClick={() => setSelectedDay(dayNum)}
+                            title={
+                              isCompleted
+                                ? `Day ${dayNum}: Completed`
+                                : isLocked
+                                  ? `Day ${dayNum}: Future Lock`
+                                  : isLive
+                                    ? `Day ${dayNum}: Open (Live)`
+                                    : `Day ${dayNum}: Not published yet`
+                            }
+                            className={`w-9 h-9 rounded-md font-mono text-xs tabular-nums border transition-colors flex items-center justify-center relative ${
+                              isActive
+                                ? 'bg-navy-900 text-white border-navy-900 font-semibold'
+                                : isCompleted
+                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300 hover:bg-emerald-100'
+                                  : isLocked
+                                    ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                    : isLive
+                                      ? 'bg-blue-50 text-navy-900 border-blue-300 hover:bg-blue-100'
+                                      : 'bg-cream text-slate-400 border-beige-200 hover:border-slate-400'
+                            }`}
+                          >
+                            {dayNum}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {!currentDevotional ? (
+                    <div className="bg-white border border-beige-200 rounded-xl p-12 text-center space-y-3">
+                      <p className="font-mono text-xs uppercase tracking-[0.16em] text-gold-600">
+                        Day {selectedDay} of {totalDays}
+                      </p>
+                      <p className="font-serif text-2xl sm:text-3xl text-navy-900">
+                        No devotional published for Day {selectedDay} yet
+                      </p>
+                      <p className="text-xs text-slate-500 max-w-md mx-auto">
+                        Select another day above, or check back once the administrator publishes this day.
+                      </p>
+                      <div className="flex items-center justify-center gap-2 pt-3">
+                        <button
+                          type="button"
+                          disabled={selectedDay <= 1}
+                          onClick={() => setSelectedDay((d) => Math.max(1, d - 1))}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                        >
+                          <ChevronLeft className="w-4 h-4" />
+                          <span>Previous Day</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={selectedDay >= totalDays}
+                          onClick={() => setSelectedDay((d) => Math.min(totalDays, d + 1))}
+                          className="inline-flex items-center gap-1 px-3.5 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                        >
+                          <span>Next Day</span>
+                          <ChevronRight className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ) : isSelectedLocked ? (
+                    <article className="bg-white border border-beige-200 rounded-xl overflow-hidden">
+                      <div className="px-6 sm:px-10 py-6 border-b border-beige-100 flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs text-slate-500 flex flex-wrap items-center gap-2">
+                          <span className="text-navy-900 font-medium">{activeProgram.title}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">Day {currentDevotional.dayNumber} of {totalDays}</span>
+                          <span aria-hidden="true">·</span>
+                          <span className="font-mono">{currentDevotional.date}</span>
+                        </div>
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-800">
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>Closed (Future Lock)</span>
+                        </span>
+                      </div>
+                      <div className="px-6 sm:px-10 py-14 max-w-2xl mx-auto text-center space-y-4">
+                        <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center mx-auto">
+                          <Lock className="w-5 h-5 text-amber-700" />
+                        </div>
+                        <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-navy-900">
+                          {currentDevotional.title}
+                        </h2>
+                        <p className="text-xs font-mono uppercase tracking-[0.14em] text-gold-600">
+                          {currentDevotional.verseReference}
+                        </p>
+                        <p className="text-sm text-slate-600 leading-relaxed">
+                          Future Lock — this devotional is currently closed. It will open as soon as the administrator sets it to Open (Live).
+                        </p>
+                        <div className="flex items-center justify-center gap-2 pt-4">
+                          <button
+                            type="button"
+                            disabled={selectedDay <= 1}
+                            onClick={() => setSelectedDay((d) => Math.max(1, d - 1))}
+                            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                          >
+                            <ChevronLeft className="w-4 h-4" />
+                            <span>Previous Day</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={selectedDay >= totalDays}
+                            onClick={() => setSelectedDay((d) => Math.min(totalDays, d + 1))}
+                            className="inline-flex items-center gap-1 px-3.5 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 disabled:opacity-40 hover:bg-beige-100"
+                          >
+                            <span>Next Day</span>
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    </article>
               ) : (
                 <article className="bg-white border border-beige-200 rounded-xl overflow-hidden">
                   <div className="px-6 sm:px-10 py-6 border-b border-beige-100 flex flex-wrap items-center justify-between gap-3">
@@ -621,19 +788,19 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                         ) : (
                           <button
                             type="button"
-                            disabled={isSelectedFuture}
                             onClick={() => setConfirmCompleteOpen(true)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800 disabled:opacity-45"
-                            title={isSelectedFuture ? 'Future days cannot be completed yet.' : undefined}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-navy-900 text-white text-xs font-medium hover:bg-navy-800"
                           >
                             <Check className="w-3.5 h-3.5" />
-                            <span>{isSelectedFuture ? 'Future Day Locked' : 'Mark as Completed'}</span>
+                            <span>Mark as Completed</span>
                           </button>
                         )}
                       </div>
                     </div>
                   </div>
                 </article>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -668,8 +835,9 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                   </div>
                   <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
                     <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-600" />Completed</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-600" />Available</span>
-                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-300" />Not completed</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-blue-600" />Open (Live)</span>
+                    <span className="inline-flex items-center gap-1.5"><Lock className="w-3 h-3 text-amber-700" />Future Lock</span>
+                    <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-300" />Not published</span>
                   </div>
                 </div>
 
@@ -678,7 +846,8 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                     const entry = programDevotionals.find((d) => d.dayNumber === dayNum);
                     const progRec = programProgress.find((p) => p.dayNumber === dayNum && p.completed);
                     const isCompleted = Boolean(progRec);
-                    const isAvailable = Boolean(entry);
+                    const isLocked = entry?.publishStatus === 'locked';
+                    const isAvailable = Boolean(entry) && !isLocked;
                     const isCurrent = dayNum === selectedDay;
 
                     return (
@@ -687,11 +856,11 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                         type="button"
                         onClick={() => {
                           setSelectedDay(dayNum);
-                          if (entry) setTab('reading');
+                          setTab('reading');
                         }}
                         className={`text-left rounded-lg border p-3 transition-all flex flex-col justify-between min-h-[104px] ${
                           isCurrent ? 'ring-2 ring-gold-500 border-gold-500' : 'border-beige-200 hover:border-navy-700'
-                        } ${isCompleted ? 'bg-emerald-50/70' : isAvailable ? 'bg-blue-50/40' : 'bg-cream'}`}
+                        } ${isCompleted ? 'bg-emerald-50/70' : isLocked ? 'bg-amber-50/60' : isAvailable ? 'bg-blue-50/40' : 'bg-cream'}`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-xs font-medium text-navy-900 tabular-nums">
@@ -699,6 +868,8 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                           </span>
                           {isCompleted ? (
                             <Check className="w-4 h-4 text-emerald-700 shrink-0" />
+                          ) : isLocked ? (
+                            <Lock className="w-3.5 h-3.5 text-amber-700 shrink-0" />
                           ) : (
                             <span
                               className={`w-2.5 h-2.5 rounded-full shrink-0 ${
@@ -713,7 +884,9 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                         <p className="text-[10px] font-mono text-slate-500 mt-1">
                           {isCompleted && progRec
                             ? new Date(progRec.completedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
-                            : entry?.date || '—'}
+                            : isLocked
+                              ? 'Future Lock'
+                              : entry?.date || '—'}
                         </p>
                       </button>
                     );

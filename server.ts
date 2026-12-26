@@ -892,9 +892,32 @@ async function startServer() {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
-    const visiblePrograms = state.programs.filter((p) => p.status === 'published' || p.status === 'completed' || p.status === 'archived');
+    const visiblePrograms = state.programs.filter((p) => p.status === 'published' || p.status === 'completed');
     const visibleProgramIds = new Set(visiblePrograms.map((p) => p.id));
-    const devotionals = state.devotionals.filter((d) => visibleProgramIds.has(d.programId));
+    const devotionals = state.devotionals
+      .filter((d) => visibleProgramIds.has(d.programId))
+      .map((d) => {
+        const publishStatus = d.publishStatus === 'locked' ? 'locked' : 'open';
+        if (publishStatus === 'locked') {
+          return {
+            id: d.id,
+            programId: d.programId,
+            dayNumber: d.dayNumber,
+            date: d.date,
+            title: d.title,
+            verseReference: d.verseReference,
+            verseText: '',
+            message: '',
+            application: '',
+            reflection: '',
+            prayer: '',
+            language: d.language,
+            publishStatus: 'locked',
+            updatedAt: d.updatedAt,
+          };
+        }
+        return { ...d, publishStatus: 'open' };
+      });
     const progress = state.progress.filter((p) => p.userId === user.id);
     const certificates = state.certificates.filter((c) => c.userId === user.id);
     const savedDrafts = state.savedDrafts.filter((d) => d.userId === user.id);
@@ -970,14 +993,12 @@ async function startServer() {
       res.status(404).json({ error: 'Devotional entry not found.' });
       return;
     }
-    if (state.progress.some((p) => p.userId === user.id && p.programId === programId && p.dayNumber === dayNumber && p.completed)) {
-      res.status(409).json({ error: 'This devotional day is already marked as completed.' });
+    if (devotional.publishStatus === 'locked') {
+      res.status(403).json({ error: 'This devotional is currently closed (future locked) by the administrator.' });
       return;
     }
-    // Block future-day completion when today is within or past the program start date
-    const today = new Date().toISOString().slice(0, 10);
-    if (today >= program.startDate && isFutureDate(devotional.date)) {
-      res.status(400).json({ error: 'Future devotional days cannot be completed ahead of their scheduled date.' });
+    if (state.progress.some((p) => p.userId === user.id && p.programId === programId && p.dayNumber === dayNumber && p.completed)) {
+      res.status(409).json({ error: 'This devotional day is already marked as completed.' });
       return;
     }
 
@@ -1008,7 +1029,15 @@ async function startServer() {
     ) {
       const leftSig = state.signatories.find((s) => s.slot === 'left') || { fullName: '', position: '' };
       const rightSig = state.signatories.find((s) => s.slot === 'right') || { fullName: '', position: '' };
-      const certNo = `DGD-${program.year}-${String(state.certificates.length + 1).padStart(4, '0')}`;
+      let maxSeq = 0;
+      const prefix = `DGD-${program.year}-`;
+      for (const c of state.certificates) {
+        if (typeof c.certificateNumber === 'string' && c.certificateNumber.startsWith(prefix)) {
+          const n = Number(c.certificateNumber.slice(prefix.length));
+          if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+        }
+      }
+      const certNo = `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
       const monthName = new Date(program.year, program.month - 1, 1).toLocaleString('en-US', { month: 'long' });
       state.certificates.unshift({
         certificateNumber: certNo,
@@ -1391,20 +1420,21 @@ async function startServer() {
     }
     const month = Math.min(12, Math.max(1, Number(req.body?.month || 1)));
     const year = Math.min(2050, Math.max(2024, Number(req.body?.year || 2027)));
-    const dayNumber = Math.min(30, Math.max(1, Number(req.body?.dayNumber || 1)));
+    const dayNumber = Math.min(31, Math.max(1, Number(req.body?.dayNumber || 1)));
     const language = ['English', 'Filipino', 'Bisaya'].includes(req.body?.language)
       ? req.body.language
       : 'English';
 
-    let prog = state.programs.find((p) => Number(p.month) === month && Number(p.year) === year);
+    let prog = state.programs.find((p) => Number(p.month) === month && Number(p.year) === year && p.status !== 'archived');
     let createdProgram = false;
     const now = new Date().toISOString();
 
     if (!prog) {
       const monthName = new Date(year, month - 1, 1).toLocaleString('en-US', { month: 'long' });
+      const daysInMonth = Math.min(31, Math.max(28, new Date(Date.UTC(year, month, 0)).getUTCDate()));
       const startDate = `${year}-${String(month).padStart(2, '0')}-01`;
       const endObj = new Date(`${startDate}T00:00:00Z`);
-      endObj.setUTCDate(endObj.getUTCDate() + 29);
+      endObj.setUTCDate(endObj.getUTCDate() + daysInMonth - 1);
       const id = `prog-${year}-${String(month).padStart(2, '0')}-${crypto.randomBytes(3).toString('hex')}`;
       prog = {
         id,
@@ -1414,7 +1444,7 @@ async function startServer() {
         description: `Monthly Bible-based daily devotional readings for ${monthName} ${year}.`,
         startDate,
         endDate: endObj.toISOString().slice(0, 10),
-        totalDays: 30,
+        totalDays: daysInMonth,
         coverImage: '/src/assets/images/devotional_morning_light_1798246061018.jpg',
         status: 'published',
         createdBy: admin.email,
@@ -1423,7 +1453,10 @@ async function startServer() {
       };
       state.programs.unshift(prog);
       createdProgram = true;
-      appendAudit(admin.uid, admin.email, 'PROGRAM_AUTO_CREATED', id, `Auto-created monthly program '${prog.title}' from Bible Reading page.`);
+      appendAudit(admin.uid, admin.email, 'PROGRAM_AUTO_CREATED', id, `Auto-created monthly program '${prog.title}' (${daysInMonth} days) from Bible Reading page.`);
+    } else if (dayNumber > prog.totalDays) {
+      prog.totalDays = Math.min(31, dayNumber);
+      prog.updatedAt = now;
     }
 
     const dateObj = new Date(`${prog.startDate}T00:00:00Z`);
@@ -1442,6 +1475,7 @@ async function startServer() {
       reflection: String(req.body?.reflection || '').slice(0, 1200),
       prayer: String(req.body?.prayer || '').slice(0, 2500),
       language,
+      publishStatus: req.body?.publishStatus === 'locked' ? 'locked' : 'open',
       updatedAt: now,
     };
 
@@ -1506,7 +1540,10 @@ async function startServer() {
       users,
       resetRequests: state.resetRequests.map(({ encryptedTempPassword: _hidden, ...rest }) => rest),
       programs: programsWithStats,
-      devotionals: state.devotionals,
+      devotionals: state.devotionals.map((d) => ({
+        ...d,
+        publishStatus: d.publishStatus === 'locked' ? 'locked' : 'open',
+      })),
       progress: state.progress,
       certificates: state.certificates,
       signatories: state.signatories,
@@ -1581,6 +1618,46 @@ async function startServer() {
     res.json({ ok: true, username: user.username, fullName: user.fullName, tempPassword, expiresAt });
   });
 
+  app.delete('/api/admin/users/:id', async (req, res) => {
+    const admin = await verifyAdminFromRequest(req);
+    if (!admin) {
+      res.status(403).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    const userId = String(req.params.id || '').trim();
+    const userIdx = state.users.findIndex((u) => u.id === userId);
+    if (userIdx < 0) {
+      res.status(404).json({ error: 'Member not found.' });
+      return;
+    }
+    const [removedUser] = state.users.splice(userIdx, 1);
+    const beforeProgress = state.progress.length;
+    state.progress = state.progress.filter((p) => p.userId !== userId);
+    const removedProgressCount = beforeProgress - state.progress.length;
+
+    state.resetRequests = state.resetRequests.filter((r) => r.userId !== userId);
+    state.savedDrafts = state.savedDrafts.filter((d) => d.userId !== userId);
+    state.aiUsage = state.aiUsage.filter((a) => a.userId !== userId);
+
+    const deleteCertificates = req.query?.deleteCertificates === 'true' || req.body?.deleteCertificates === true;
+    let removedCertCount = 0;
+    if (deleteCertificates) {
+      const beforeCerts = state.certificates.length;
+      state.certificates = state.certificates.filter((c) => c.userId !== userId);
+      removedCertCount = beforeCerts - state.certificates.length;
+    }
+
+    appendAudit(
+      admin.uid,
+      admin.email,
+      'USER_DELETED',
+      removedUser.username,
+      `Deleted member ${removedUser.fullName} (@${removedUser.username}). Removed ${removedProgressCount} progress record(s)${deleteCertificates ? ` and ${removedCertCount} certificate(s)` : ' (certificates preserved)'}.`,
+    );
+    saveState(state);
+    res.json({ ok: true, deletedUserId: userId, removedProgressCount, removedCertCount });
+  });
+
   app.post('/api/admin/programs', async (req, res) => {
     const admin = await verifyAdminFromRequest(req);
     if (!admin) {
@@ -1590,7 +1667,7 @@ async function startServer() {
     const title = String(req.body?.title || '').trim();
     const month = Number(req.body?.month);
     const year = Number(req.body?.year);
-    const totalDays = Math.min(30, Math.max(1, Number(req.body?.totalDays || 30)));
+    const totalDays = Math.min(31, Math.max(1, Number(req.body?.totalDays || 30)));
     const startDate = String(req.body?.startDate || `${year}-${String(month).padStart(2, '0')}-01`);
     const endDateObj = new Date(`${startDate}T00:00:00Z`);
     endDateObj.setUTCDate(endDateObj.getUTCDate() + totalDays - 1);
@@ -1636,7 +1713,12 @@ async function startServer() {
     if (req.body?.title) prog.title = String(req.body.title).slice(0, 160);
     if (req.body?.description !== undefined) prog.description = String(req.body.description).slice(0, 1200);
     if (req.body?.coverImage) prog.coverImage = String(req.body.coverImage).slice(0, 500);
-    if (req.body?.totalDays) prog.totalDays = Math.min(30, Math.max(1, Number(req.body.totalDays)));
+    if (req.body?.totalDays) {
+      prog.totalDays = Math.min(31, Math.max(1, Number(req.body.totalDays)));
+      const endObj = new Date(`${prog.startDate}T00:00:00Z`);
+      endObj.setUTCDate(endObj.getUTCDate() + prog.totalDays - 1);
+      prog.endDate = endObj.toISOString().slice(0, 10);
+    }
     if (req.body?.status && ['draft', 'published', 'completed', 'archived'].includes(req.body.status)) {
       prog.status = req.body.status;
     }
@@ -1653,11 +1735,15 @@ async function startServer() {
       return;
     }
     const programId = String(req.body?.programId || '');
-    const dayNumber = Math.min(30, Math.max(1, Number(req.body?.dayNumber || 1)));
+    const dayNumber = Math.min(31, Math.max(1, Number(req.body?.dayNumber || 1)));
     const prog = state.programs.find((p) => p.id === programId);
     if (!prog) {
       res.status(404).json({ error: 'Monthly program not found.' });
       return;
+    }
+    if (dayNumber > prog.totalDays) {
+      prog.totalDays = dayNumber;
+      prog.updatedAt = new Date().toISOString();
     }
     const dateObj = new Date(`${prog.startDate}T00:00:00Z`);
     dateObj.setUTCDate(dateObj.getUTCDate() + dayNumber - 1);
@@ -1675,6 +1761,7 @@ async function startServer() {
       reflection: String(req.body?.reflection || '').slice(0, 1200),
       prayer: String(req.body?.prayer || '').slice(0, 2500),
       language: ['English', 'Filipino', 'Bisaya'].includes(req.body?.language) ? req.body.language : 'English',
+      publishStatus: req.body?.publishStatus === 'locked' ? 'locked' : 'open',
       updatedAt: new Date().toISOString(),
     };
     const existingIdx = state.devotionals.findIndex((d) => d.programId === programId && d.dayNumber === dayNumber);
@@ -1683,9 +1770,77 @@ async function startServer() {
     } else {
       state.devotionals.push(entry);
     }
-    appendAudit(admin.uid, admin.email, 'DEVOTIONAL_SAVED', id, `Saved Day ${dayNumber} devotional '${entry.title}' in ${prog.title}.`);
+    const modeLabel = entry.publishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)';
+    appendAudit(admin.uid, admin.email, 'DEVOTIONAL_SAVED', id, `Saved Day ${dayNumber} devotional '${entry.title}' in ${prog.title} [${modeLabel}].`);
     saveState(state);
     res.json({ ok: true, devotional: entry });
+  });
+
+  app.patch('/api/admin/devotionals/:id/publish-status', async (req, res) => {
+    const admin = await verifyAdminFromRequest(req);
+    if (!admin) {
+      res.status(403).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    const devId = String(req.params.id || '').trim();
+    const publishStatus = req.body?.publishStatus;
+    if (publishStatus !== 'open' && publishStatus !== 'locked') {
+      res.status(400).json({ error: 'publishStatus must be "open" or "locked".' });
+      return;
+    }
+    const entry = state.devotionals.find((d) => d.id === devId);
+    if (!entry) {
+      res.status(404).json({ error: 'Devotional entry not found.' });
+      return;
+    }
+    entry.publishStatus = publishStatus;
+    entry.updatedAt = new Date().toISOString();
+    const modeLabel = publishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)';
+    appendAudit(admin.uid, admin.email, 'DEVOTIONAL_ACCESS_UPDATED', entry.id, `Set Day ${entry.dayNumber} '${entry.title}' to ${modeLabel}.`);
+    saveState(state);
+    res.json({ ok: true, devotional: entry });
+  });
+
+  app.post('/api/admin/devotionals/bulk-publish-status', async (req, res) => {
+    const admin = await verifyAdminFromRequest(req);
+    if (!admin) {
+      res.status(403).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    const ids = Array.isArray(req.body?.ids) ? req.body.ids.map((id: unknown) => String(id || '').trim()).filter(Boolean) : [];
+    const publishStatus = req.body?.publishStatus;
+    if (publishStatus !== 'open' && publishStatus !== 'locked') {
+      res.status(400).json({ error: 'publishStatus must be "open" or "locked".' });
+      return;
+    }
+    if (ids.length === 0 || ids.length > 300) {
+      res.status(400).json({ error: 'Provide between 1 and 300 devotional IDs.' });
+      return;
+    }
+    const idSet = new Set(ids);
+    const now = new Date().toISOString();
+    const updated: Array<Record<string, any>> = [];
+    for (const entry of state.devotionals) {
+      if (idSet.has(entry.id)) {
+        entry.publishStatus = publishStatus;
+        entry.updatedAt = now;
+        updated.push(entry);
+      }
+    }
+    if (updated.length === 0) {
+      res.status(404).json({ error: 'No matching devotional entries found.' });
+      return;
+    }
+    const modeLabel = publishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)';
+    appendAudit(
+      admin.uid,
+      admin.email,
+      'DEVOTIONAL_BULK_ACCESS_UPDATED',
+      `${updated.length} entries`,
+      `Bulk set ${updated.length} devotional(s) to ${modeLabel}.`,
+    );
+    saveState(state);
+    res.json({ ok: true, count: updated.length, devotionals: updated });
   });
 
   app.post('/api/admin/certificates/issue', async (req, res) => {
@@ -1709,7 +1864,15 @@ async function startServer() {
       return;
     }
     const monthName = new Date(prog.year, prog.month - 1, 1).toLocaleString('en-US', { month: 'long' });
-    const certNumber = `DGD-${prog.year}-${String(state.certificates.length + 1).padStart(4, '0')}`;
+    let maxSeq = 0;
+    const prefix = `DGD-${prog.year}-`;
+    for (const c of state.certificates) {
+      if (typeof c.certificateNumber === 'string' && c.certificateNumber.startsWith(prefix)) {
+        const n = Number(c.certificateNumber.slice(prefix.length));
+        if (Number.isFinite(n) && n > maxSeq) maxSeq = n;
+      }
+    }
+    const certNumber = `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
     const cert = {
       certificateNumber: certNumber,
       userId: user.id,
@@ -1754,6 +1917,69 @@ async function startServer() {
     appendAudit(admin.uid, admin.email, 'CERTIFICATE_REVOKED', cert.certificateNumber, `Revoked ${cert.certificateNumber}: ${cert.revocationReason}`);
     saveState(state);
     res.json({ ok: true, certificate: cert });
+  });
+
+  app.delete('/api/admin/certificates/:certNumber', async (req, res) => {
+    const admin = await verifyAdminFromRequest(req);
+    if (!admin) {
+      res.status(403).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    const certNumber = String(req.params.certNumber || '').trim();
+    const idx = state.certificates.findIndex((c) => c.certificateNumber === certNumber);
+    if (idx < 0) {
+      res.status(404).json({ error: 'Certificate not found.' });
+      return;
+    }
+    const [removed] = state.certificates.splice(idx, 1);
+    appendAudit(
+      admin.uid,
+      admin.email,
+      'CERTIFICATE_DELETED',
+      certNumber,
+      `Deleted generated certificate #${certNumber} (${removed.recipientName} — ${removed.programTitle}).`,
+    );
+    saveState(state);
+    res.json({ ok: true, deletedCertificateNumber: certNumber });
+  });
+
+  app.post('/api/admin/settings/reset-data', async (req, res) => {
+    const admin = await verifyAdminFromRequest(req);
+    if (!admin) {
+      res.status(403).json({ error: 'Admin authorization required.' });
+      return;
+    }
+    if (String(req.body?.confirmText || '').trim().toUpperCase() !== 'DELETE') {
+      res.status(400).json({ error: 'Confirmation text DELETE is required.' });
+      return;
+    }
+    const summary = {
+      programs: state.programs.length,
+      devotionals: state.devotionals.length,
+      progress: state.progress.length,
+      certificates: state.certificates.length,
+      savedDrafts: state.savedDrafts.length,
+      aiUsage: state.aiUsage.length,
+      preservedMembers: state.users.length,
+    };
+    const certNumbers = state.certificates.map((c) => String(c.certificateNumber));
+    state.programs = [];
+    state.devotionals = [];
+    state.progress = [];
+    state.certificates = [];
+    state.savedDrafts = [];
+    state.aiUsage = [];
+    state.bibleChapterTitles = {};
+
+    appendAudit(
+      admin.uid,
+      admin.email,
+      'SYSTEM_DATA_CLEARED_KEEP_MEMBERS',
+      'all-data',
+      `Cleared ${summary.programs} program(s), ${summary.devotionals} devotional(s), ${summary.progress} progress record(s), ${summary.certificates} certificate(s), ${summary.savedDrafts} draft(s), and ${summary.aiUsage} AI log(s). Preserved ${summary.preservedMembers} member account(s).`,
+    );
+    saveState(state);
+    res.json({ ok: true, summary, deletedCertNumbers: certNumbers });
   });
 
   app.post('/api/admin/signatories', async (req, res) => {

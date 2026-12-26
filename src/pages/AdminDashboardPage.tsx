@@ -19,6 +19,10 @@ import {
   BookOpen,
   Menu,
   X,
+  Lock,
+  Unlock,
+  Trash2,
+  Globe,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -31,6 +35,7 @@ import {
 } from 'recharts';
 import { auth, BOOTSTRAP_SUPER_ADMIN_EMAIL } from '../lib/firebase';
 import {
+  deleteCertificateFromFirestore,
   syncProgramToFirestore,
   syncDevotionalToFirestore,
   syncSignatoryToFirestore,
@@ -39,18 +44,22 @@ import {
 import { AiGeneratorPanel, type GeneratedDevotionalDraft } from '../components/AiGeneratorPanel';
 import { AdminCertificatesModule } from '../components/AdminCertificatesModule';
 import { AdminBibleReadingPage } from '../components/AdminBibleReadingPage';
+import { AdminPublishedTablePage } from '../components/AdminPublishedTablePage';
 import type {
   AdminOverviewPayload,
   AppSettings,
+  DevotionalAccessStatus,
   LanguageOption,
   ProgramStatus,
   SignatoryProfile,
+  UserProfile,
 } from '../types';
 
 type AdminTab =
   | 'overview'
   | 'users'
   | 'programs'
+  | 'published'
   | 'bible'
   | 'ai'
   | 'certificates'
@@ -63,6 +72,7 @@ const ADMIN_NAV: Array<{ id: AdminTab; label: string; icon: typeof LayoutDashboa
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
   { id: 'users', label: 'Users & Approvals', icon: Users },
   { id: 'programs', label: 'Monthly Programs', icon: CalendarRange },
+  { id: 'published', label: 'Published Table', icon: Globe },
   { id: 'bible', label: 'Bible Reading', icon: BookOpen },
   { id: 'ai', label: 'AI Generator', icon: Sparkles },
   { id: 'certificates', label: 'Certificates', icon: Award },
@@ -88,10 +98,16 @@ export function AdminDashboardPage() {
   const [toast, setToast] = useState('');
   const [error, setError] = useState('');
 
-  // Users search
+  // Users search & deletion
   const [userQuery, setUserQuery] = useState('');
   const [issuedSlip, setIssuedSlip] = useState<{ username: string; fullName: string; tempPassword: string } | null>(null);
   const [copiedSlip, setCopiedSlip] = useState(false);
+  const [memberToDelete, setMemberToDelete] = useState<UserProfile | null>(null);
+  const [deleteMemberCerts, setDeleteMemberCerts] = useState(false);
+  const [deletingMember, setDeletingMember] = useState(false);
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resettingData, setResettingData] = useState(false);
 
   // Programs & Devotional editor
   const [newProgTitle, setNewProgTitle] = useState('');
@@ -112,6 +128,7 @@ export function AdminDashboardPage() {
   const [devReflection, setDevReflection] = useState('');
   const [devPrayer, setDevPrayer] = useState('');
   const [devLang, setDevLang] = useState<LanguageOption>('English');
+  const [devPublishStatus, setDevPublishStatus] = useState<DevotionalAccessStatus>('open');
 
   // Signatories & Settings local drafts
   const [sigList, setSigList] = useState<SignatoryProfile[]>([]);
@@ -184,6 +201,7 @@ export function AdminDashboardPage() {
       setDevReflection(match.reflection);
       setDevPrayer(match.prayer);
       setDevLang(match.language);
+      setDevPublishStatus(match.publishStatus === 'locked' ? 'locked' : 'open');
     } else {
       setDevTitle('');
       setDevVerseRef('');
@@ -192,6 +210,7 @@ export function AdminDashboardPage() {
       setDevApplication('');
       setDevReflection('');
       setDevPrayer('');
+      setDevPublishStatus('open');
     }
   }, [editProgId, editDay, data]);
 
@@ -229,6 +248,62 @@ export function AdminDashboardPage() {
       setIssuedSlip({ username: json.username, fullName: json.fullName, tempPassword: json.tempPassword });
       setCopiedSlip(false);
       await fetchOverview();
+    }
+  }
+
+  async function handleConfirmDeleteMember() {
+    if (!memberToDelete) return;
+    setDeletingMember(true);
+    try {
+      const qs = deleteMemberCerts ? '?deleteCertificates=true' : '';
+      const resp = await fetch(`/api/admin/users/${memberToDelete.id}${qs}`, {
+        method: 'DELETE',
+        headers: { ...(await authHeaders()) },
+      });
+      const json = await resp.json();
+      if (resp.ok) {
+        showToast(`Deleted member ${memberToDelete.fullName}.`);
+        setMemberToDelete(null);
+        setDeleteMemberCerts(false);
+        await fetchOverview();
+      } else {
+        showToast(json.error || 'Could not delete member.');
+      }
+    } catch {
+      showToast('Network error while deleting member.');
+    } finally {
+      setDeletingMember(false);
+    }
+  }
+
+  async function handleConfirmResetData() {
+    if (resetConfirmText.trim().toUpperCase() !== 'DELETE') return;
+    setResettingData(true);
+    try {
+      const resp = await fetch('/api/admin/settings/reset-data', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+        body: JSON.stringify({ confirmText: resetConfirmText.trim().toUpperCase() }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        showToast(json.error || 'Could not clear application data.');
+        return;
+      }
+      const deletedCerts: string[] = Array.isArray(json.deletedCertNumbers) ? json.deletedCertNumbers : [];
+      for (const certNum of deletedCerts) {
+        await deleteCertificateFromFirestore(certNum).catch(() => {});
+      }
+      setEditProgId('');
+      setEditDay(1);
+      setResetModalOpen(false);
+      setResetConfirmText('');
+      showToast(`Cleared all data & ${deletedCerts.length} certificate(s). All member accounts preserved.`);
+      await fetchOverview();
+    } catch {
+      showToast('Network error while clearing data.');
+    } finally {
+      setResettingData(false);
     }
   }
 
@@ -290,13 +365,31 @@ export function AdminDashboardPage() {
         reflection: devReflection,
         prayer: devPrayer,
         language: devLang,
+        publishStatus: devPublishStatus,
       }),
     });
     const json = await resp.json();
     if (resp.ok) {
       await syncDevotionalToFirestore(json.devotional).catch(() => {});
-      showToast(`Day ${editDay} devotional saved.`);
+      const modeText = devPublishStatus === 'locked' ? 'Closed (Future Lock)' : 'Open (Live)';
+      showToast(`Day ${editDay} devotional saved as ${modeText}.`);
       await fetchOverview();
+    }
+  }
+
+  async function handleToggleDevotionalAccess(devId: string, nextStatus: DevotionalAccessStatus) {
+    const resp = await fetch(`/api/admin/devotionals/${devId}/publish-status`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', ...(await authHeaders()) },
+      body: JSON.stringify({ publishStatus: nextStatus }),
+    });
+    const json = await resp.json();
+    if (resp.ok) {
+      await syncDevotionalToFirestore(json.devotional).catch(() => {});
+      showToast(nextStatus === 'locked' ? 'Devotional closed (Future Lock).' : 'Devotional opened (Live).');
+      await fetchOverview();
+    } else {
+      showToast(json.error || 'Could not update devotional access.');
     }
   }
 
@@ -635,6 +728,18 @@ export function AdminDashboardPage() {
                               <button onClick={() => handleApproveReset(u.id)} className="px-2.5 py-1 rounded border border-beige-200 text-navy-900 text-xs hover:bg-beige-100">
                                 {u.hasPendingReset ? 'Approve Reset' : 'Issue Reset'}
                               </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setMemberToDelete(u);
+                                  setDeleteMemberCerts(false);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-red-200 text-red-700 text-xs hover:bg-red-50"
+                                title={`Delete ${u.fullName}`}
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Delete</span>
+                              </button>
                             </td>
                           </tr>
                         ))}
@@ -656,7 +761,7 @@ export function AdminDashboardPage() {
                   <div className="grid grid-cols-3 gap-2">
                     <input type="number" min={1} max={12} value={newProgMonth} onChange={(e) => setNewProgMonth(Number(e.target.value))} placeholder="Month" className="rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm tabular-nums" />
                     <input type="number" min={2024} max={2040} value={newProgYear} onChange={(e) => setNewProgYear(Number(e.target.value))} placeholder="Year" className="rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm tabular-nums" />
-                    <input type="number" min={1} max={30} value={newProgDays} onChange={(e) => setNewProgDays(Number(e.target.value))} placeholder="Days" className="rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm tabular-nums" />
+                    <input type="number" min={1} max={31} value={newProgDays} onChange={(e) => setNewProgDays(Math.min(31, Math.max(1, Number(e.target.value))))} placeholder="Days (1–31)" className="rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm tabular-nums" />
                   </div>
                   <textarea rows={2} value={newProgDesc} onChange={(e) => setNewProgDesc(e.target.value)} placeholder="Program description…" className="w-full rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm" />
                   <div className="grid grid-cols-2 gap-3">
@@ -728,9 +833,9 @@ export function AdminDashboardPage() {
                     <input
                       type="number"
                       min={1}
-                      max={30}
+                      max={31}
                       value={editDay}
-                      onChange={(e) => setEditDay(Math.min(30, Math.max(1, Number(e.target.value))))}
+                      onChange={(e) => setEditDay(Math.min(31, Math.max(1, Number(e.target.value))))}
                       className="w-20 text-xs rounded-md border border-beige-200 bg-cream px-2.5 py-1.5 tabular-nums"
                     />
                     <select value={devLang} onChange={(e) => setDevLang(e.target.value as LanguageOption)} className="text-xs rounded-md border border-beige-200 bg-cream px-2.5 py-1.5">
@@ -752,11 +857,130 @@ export function AdminDashboardPage() {
                   <textarea rows={2} required value={devReflection} onChange={(e) => setDevReflection(e.target.value)} placeholder="Personal reflection question…" className="rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm" />
                 </div>
                 <textarea rows={3} required value={devPrayer} onChange={(e) => setDevPrayer(e.target.value)} placeholder="Closing prayer…" className="w-full rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm font-serif italic" />
-                <button type="submit" className="px-6 py-2.5 rounded-md bg-navy-900 text-white text-sm font-medium">
-                  Save Day {editDay} Devotional
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-beige-200 bg-cream px-4 py-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-navy-900">Publish Access for Day {editDay}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {devPublishStatus === 'open'
+                        ? 'Open (Live) — members can read and complete this devotional immediately.'
+                        : 'Close (Future Lock) — devotional text is locked and hidden until you reopen it.'}
+                    </p>
+                  </div>
+                  <div className="inline-flex items-center gap-1 p-1 rounded-md bg-beige-100 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setDevPublishStatus('open')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                        devPublishStatus === 'open'
+                          ? 'bg-emerald-700 text-white'
+                          : 'text-navy-900 hover:bg-white'
+                      }`}
+                    >
+                      <Unlock className="w-3.5 h-3.5" />
+                      <span>Open (Live)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDevPublishStatus('locked')}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium transition-colors ${
+                        devPublishStatus === 'locked'
+                          ? 'bg-amber-700 text-white'
+                          : 'text-navy-900 hover:bg-white'
+                      }`}
+                    >
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>Close (Future Lock)</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button type="submit" className="px-6 py-2.5 rounded-md bg-navy-900 text-white text-sm font-medium hover:bg-navy-800">
+                    Save Day {editDay} Devotional ({devPublishStatus === 'open' ? 'Open · Live' : 'Closed · Future Lock'})
+                  </button>
+                </div>
               </form>
+
+              {/* Saved Days Quick Open / Future Lock Schedule */}
+              <div className="bg-white border border-beige-200 rounded-xl p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-beige-100 pb-3">
+                  <div>
+                    <h3 className="font-serif text-2xl font-semibold text-navy-900">Published Days Access Schedule</h3>
+                    <p className="text-xs text-slate-500">
+                      Quickly switch any saved devotional between Open (Live) and Close (Future Lock) for members.
+                    </p>
+                  </div>
+                  <span className="text-xs font-mono text-slate-500 tabular-nums">
+                    {data.devotionals.filter((d) => d.programId === editProgId).length} saved day(s)
+                  </span>
+                </div>
+                {data.devotionals.filter((d) => d.programId === editProgId).length === 0 ? (
+                  <p className="text-sm text-slate-500 py-4">No devotionals saved for this program yet.</p>
+                ) : (
+                  <div className="divide-y divide-beige-100 max-h-96 overflow-y-auto">
+                    {data.devotionals
+                      .filter((d) => d.programId === editProgId)
+                      .sort((a, b) => a.dayNumber - b.dayNumber)
+                      .map((entry) => {
+                        const isLocked = entry.publishStatus === 'locked';
+                        return (
+                          <div key={entry.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-navy-900 text-sm truncate">
+                                <span className="font-mono text-xs text-gold-600 mr-2 tabular-nums">Day {entry.dayNumber}</span>
+                                {entry.title}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate">
+                                {entry.date} · {entry.verseReference} ·{' '}
+                                <span className={isLocked ? 'text-amber-700 font-medium' : 'text-emerald-700 font-medium'}>
+                                  {isLocked ? 'Closed (Future Lock)' : 'Open (Live)'}
+                                </span>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleToggleDevotionalAccess(entry.id, isLocked ? 'open' : 'locked')}
+                                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium border transition-colors ${
+                                  isLocked
+                                    ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                                    : 'border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                }`}
+                              >
+                                {isLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                                <span>{isLocked ? 'Set Open (Live)' : 'Set Close (Lock)'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEditDay(entry.dayNumber)}
+                                className="px-3 py-1.5 rounded-md border border-beige-200 text-xs text-navy-900 hover:bg-beige-100"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
             </div>
+          )}
+
+          {/* 3A. PUBLISHED DEVOTIONALS TABLE */}
+          {tab === 'published' && (
+            <AdminPublishedTablePage
+              authHeaders={authHeaders}
+              programs={data.programs}
+              devotionals={data.devotionals}
+              onRefresh={fetchOverview}
+              onToast={showToast}
+              onEditDevotional={(progId, dayNumber) => {
+                setEditProgId(progId);
+                setEditDay(dayNumber);
+                setTab('programs');
+              }}
+            />
           )}
 
           {/* 3B. BIBLE READING (OLD TO NEW TESTAMENT) */}
@@ -1027,6 +1251,26 @@ export function AdminDashboardPage() {
                   <button type="button" onClick={() => handleSaveSettings()} className="w-full py-2.5 rounded-md bg-navy-900 text-white text-sm font-medium">
                     Save Application Settings
                   </button>
+
+                  <div className="pt-4 mt-2 border-t border-red-200 space-y-2.5">
+                    <p className="text-xs font-semibold uppercase tracking-wider text-red-800">
+                      Danger Zone · Clear All Data Except Members
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Permanently deletes all monthly programs, daily devotionals, reading progress, saved drafts, AI usage logs, Bible chapter title caches, and generated certificates. All <strong>{data.users.length}</strong> member accounts, admins, signatories, and app settings remain preserved.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetConfirmText('');
+                        setResetModalOpen(true);
+                      }}
+                      className="inline-flex items-center gap-2 px-4 py-2 rounded-md border border-red-300 bg-red-50 text-red-800 text-xs font-semibold hover:bg-red-100"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Delete All Data &amp; Certificates (Keep Members)</span>
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -1049,6 +1293,109 @@ export function AdminDashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Delete Member Confirmation Modal */}
+      {memberToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/45 no-print">
+          <div className="bg-white border border-beige-200 rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="space-y-1">
+              <h3 className="font-serif text-2xl font-semibold text-navy-900">Delete Member Account</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                Are you sure you want to permanently delete <strong>{memberToDelete.fullName}</strong> (
+                <span className="font-mono text-xs">{memberToDelete.username}</span>)?
+              </p>
+            </div>
+            <div className="rounded-lg bg-cream border border-beige-200 p-3 text-xs text-slate-600 space-y-1">
+              <p>This permanently removes the member&apos;s login account, devotional progress ({memberToDelete.completedCount || 0} completed), saved drafts, AI usage logs, and reset requests.</p>
+            </div>
+            {(memberToDelete.certificateCount || 0) > 0 && (
+              <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={deleteMemberCerts}
+                  onChange={(e) => setDeleteMemberCerts(e.target.checked)}
+                  className="accent-red-700 mt-0.5"
+                />
+                <span>
+                  Also delete this member&apos;s <strong>{memberToDelete.certificateCount}</strong> issued certificate record(s). Leave unchecked to preserve public certificate verification.
+                </span>
+              </label>
+            )}
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingMember}
+                onClick={() => {
+                  setMemberToDelete(null);
+                  setDeleteMemberCerts(false);
+                }}
+                className="px-4 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deletingMember}
+                onClick={handleConfirmDeleteMember}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-red-700 text-white text-xs font-medium hover:bg-red-800 disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{deletingMember ? 'Deleting…' : 'Delete Member'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Clear All Data Except Members Modal */}
+      {resetModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 no-print">
+          <div className="bg-white border border-red-200 rounded-xl max-w-md w-full p-6 space-y-4 shadow-xl">
+            <div className="space-y-1">
+              <h3 className="font-serif text-2xl font-semibold text-red-900">Clear All Data Except Members</h3>
+              <p className="text-sm text-slate-600 leading-relaxed">
+                This will permanently delete all monthly programs, devotionals, member reading progress, saved drafts, AI usage logs, chapter title caches, and all generated certificates.
+              </p>
+              <p className="text-xs text-emerald-800 font-medium pt-1">
+                Preserved: All {data.users.length} registered member accounts, admins, signatories, and application settings.
+              </p>
+            </div>
+            <label className="block space-y-1.5 text-xs">
+              <span className="font-medium text-navy-900">
+                Type <strong className="font-mono text-red-700">DELETE</strong> to confirm:
+              </span>
+              <input
+                value={resetConfirmText}
+                onChange={(e) => setResetConfirmText(e.target.value)}
+                placeholder="Type DELETE"
+                className="w-full rounded-md border border-beige-200 bg-cream px-3 py-2 font-mono text-sm"
+              />
+            </label>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={resettingData}
+                onClick={() => {
+                  setResetModalOpen(false);
+                  setResetConfirmText('');
+                }}
+                className="px-4 py-2 rounded-md border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resettingData || resetConfirmText.trim().toUpperCase() !== 'DELETE'}
+                onClick={handleConfirmResetData}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-red-700 text-white text-xs font-medium hover:bg-red-800 disabled:opacity-45"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{resettingData ? 'Deleting…' : 'Confirm Delete All'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

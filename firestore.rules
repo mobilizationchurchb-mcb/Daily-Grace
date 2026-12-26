@@ -75,7 +75,7 @@ service cloud.firestore {
         data.description is string && data.description.size() <= 1200 &&
         data.startDate is string && data.startDate.size() <= 32 &&
         data.endDate is string && data.endDate.size() <= 32 &&
-        data.totalDays is int && data.totalDays >= 1 && data.totalDays <= 30 &&
+        data.totalDays is int && data.totalDays >= 1 && data.totalDays <= 31 &&
         isValidOptionalString(data, 'coverImage', 500) &&
         data.status in ['draft', 'published', 'completed', 'archived'] &&
         data.createdBy is string && data.createdBy.size() <= 128 &&
@@ -85,10 +85,10 @@ service cloud.firestore {
 
     function isValidDevotional(data) {
       return data.keys().hasAll(['id', 'programId', 'dayNumber', 'date', 'title', 'verseReference', 'verseText', 'message', 'application', 'reflection', 'prayer', 'language', 'updatedAt']) &&
-        data.keys().hasOnly(['id', 'programId', 'dayNumber', 'date', 'title', 'verseReference', 'verseText', 'message', 'application', 'reflection', 'prayer', 'language', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'programId', 'dayNumber', 'date', 'title', 'verseReference', 'verseText', 'message', 'application', 'reflection', 'prayer', 'language', 'publishStatus', 'updatedAt']) &&
         isValidId(data.id) &&
         isValidId(data.programId) &&
-        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 30 &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 31 &&
         data.date is string && data.date.size() <= 32 &&
         data.title is string && data.title.size() > 0 && data.title.size() <= 180 &&
         data.verseReference is string && data.verseReference.size() <= 120 &&
@@ -98,6 +98,7 @@ service cloud.firestore {
         data.reflection is string && data.reflection.size() <= 1200 &&
         data.prayer is string && data.prayer.size() <= 2500 &&
         data.language in ['English', 'Filipino', 'Bisaya'] &&
+        (!('publishStatus' in data) || data.publishStatus in ['open', 'locked']) &&
         data.updatedAt is string && data.updatedAt.size() <= 64;
     }
 
@@ -108,7 +109,7 @@ service cloud.firestore {
         isValidId(data.userId) &&
         isValidId(data.programId) &&
         isValidId(data.devotionalId) &&
-        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 30 &&
+        data.dayNumber is int && data.dayNumber >= 1 && data.dayNumber <= 31 &&
         data.completed is bool &&
         (!('favorite' in data) || data.favorite is bool) &&
         data.completedAt is string && data.completedAt.size() <= 64;
@@ -123,7 +124,7 @@ service cloud.firestore {
         isValidId(data.programId) &&
         data.programTitle is string && data.programTitle.size() <= 180 &&
         data.monthYear is string && data.monthYear.size() <= 60 &&
-        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 30 &&
+        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 31 &&
         data.templateId is int && data.templateId >= 1 && data.templateId <= 50 &&
         data.organizationName is string && data.organizationName.size() <= 160 &&
         isValidOptionalString(data, 'bibleVerse', 400) &&
@@ -145,7 +146,7 @@ service cloud.firestore {
         data.recipientName is string && data.recipientName.size() <= 140 &&
         data.programTitle is string && data.programTitle.size() <= 180 &&
         data.monthYear is string && data.monthYear.size() <= 60 &&
-        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 30 &&
+        data.completedDays is int && data.completedDays >= 1 && data.completedDays <= 31 &&
         data.issuedAt is string && data.issuedAt.size() <= 64 &&
         data.organizationName is string && data.organizationName.size() <= 160;
     }

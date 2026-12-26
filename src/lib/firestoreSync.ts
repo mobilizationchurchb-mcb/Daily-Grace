@@ -1,4 +1,4 @@
-import { doc, setDoc } from 'firebase/firestore';
+import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import type {
   AppSettings,
@@ -36,7 +36,7 @@ export async function syncProgramToFirestore(program: MonthlyProgram): Promise<v
       description: program.description.slice(0, 1200),
       startDate: program.startDate.slice(0, 32),
       endDate: program.endDate.slice(0, 32),
-      totalDays: Math.min(30, Math.max(1, Math.round(program.totalDays))),
+      totalDays: Math.min(31, Math.max(1, Math.round(program.totalDays))),
       coverImage: (program.coverImage || '').slice(0, 500),
       status: program.status,
       createdBy: program.createdBy.slice(0, 128),
@@ -54,7 +54,7 @@ export async function syncDevotionalToFirestore(entry: DevotionalEntry): Promise
     await setDoc(doc(db, 'devotionals', entry.id), {
       id: entry.id,
       programId: entry.programId,
-      dayNumber: Math.min(30, Math.max(1, Math.round(entry.dayNumber))),
+      dayNumber: Math.min(31, Math.max(1, Math.round(entry.dayNumber))),
       date: entry.date.slice(0, 32),
       title: entry.title.slice(0, 180),
       verseReference: entry.verseReference.slice(0, 120),
@@ -64,6 +64,7 @@ export async function syncDevotionalToFirestore(entry: DevotionalEntry): Promise
       reflection: entry.reflection.slice(0, 1200),
       prayer: entry.prayer.slice(0, 2500),
       language: entry.language,
+      publishStatus: entry.publishStatus === 'locked' ? 'locked' : 'open',
       updatedAt: entry.updatedAt,
     });
   } catch (error) {
@@ -80,7 +81,7 @@ export async function syncCertificateToFirestore(cert: CertificateRecord): Promi
       programId: cert.programId,
       programTitle: cert.programTitle.slice(0, 180),
       monthYear: cert.monthYear.slice(0, 60),
-      completedDays: Math.min(30, Math.max(1, Math.round(cert.completedDays))),
+      completedDays: Math.min(31, Math.max(1, Math.round(cert.completedDays))),
       templateId: Math.min(50, Math.max(1, Math.round(cert.templateId))),
       organizationName: cert.organizationName.slice(0, 160),
       bibleVerse: (cert.bibleVerse || '').slice(0, 400),
@@ -101,12 +102,21 @@ export async function syncCertificateToFirestore(cert: CertificateRecord): Promi
       recipientName: cert.recipientName.slice(0, 140),
       programTitle: cert.programTitle.slice(0, 180),
       monthYear: cert.monthYear.slice(0, 60),
-      completedDays: Math.min(30, Math.max(1, Math.round(cert.completedDays))),
+      completedDays: Math.min(31, Math.max(1, Math.round(cert.completedDays))),
       issuedAt: cert.issuedAt,
       organizationName: cert.organizationName.slice(0, 160),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `certificates/${cert.certificateNumber}`);
+  }
+}
+
+export async function deleteCertificateFromFirestore(certNumber: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'certificates', certNumber));
+    await deleteDoc(doc(db, 'certificateVerifications', certNumber));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `certificates/${certNumber}`);
   }
 }
 
