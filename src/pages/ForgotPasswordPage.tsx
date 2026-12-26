@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Copy, Check, KeyRound, Clock } from 'lucide-react';
+import { DEFAULT_APP_NAME, DEFAULT_CHURCH_NAME, resolveAppLogo } from '../lib/branding';
 import type { PublicAppInfo } from '../types';
 
 export function ForgotPasswordPage({ info }: { info: PublicAppInfo | null }) {
@@ -56,8 +57,21 @@ export function ForgotPasswordPage({ info }: { info: PublicAppInfo | null }) {
   return (
     <div className="min-h-screen flex flex-col bg-cream px-5 py-8 sm:px-8">
       <div className="max-w-md w-full mx-auto flex items-center justify-between mb-8">
-        <Link to="/" className="font-serif text-xl font-semibold text-navy-900">
-          {info?.appName || 'Daily Grace Devotional'}
+        <Link to="/" className="flex items-center gap-2.5 min-w-0">
+          <img
+            src={resolveAppLogo(info?.appLogo)}
+            alt="App logo"
+            referrerPolicy="no-referrer"
+            className="w-9 h-9 rounded-lg object-cover border border-gold-500/30 shrink-0"
+          />
+          <div className="min-w-0 leading-tight">
+            <p className="font-serif text-lg font-semibold text-navy-900 truncate">
+              {info?.appName || DEFAULT_APP_NAME}
+            </p>
+            <p className="text-[10px] tracking-[0.12em] uppercase text-gold-600 font-medium truncate">
+              {info?.organizationName || DEFAULT_CHURCH_NAME}
+            </p>
+          </div>
         </Link>
         <Link to="/login" className="text-xs font-medium text-slate-600 hover:text-navy-900">
           &larr; Back to Login

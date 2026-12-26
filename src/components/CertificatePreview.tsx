@@ -1,5 +1,6 @@
 import type { CertificateRecord } from '../types';
 import { getTemplateById } from '../lib/certificateTemplates';
+import { resolveChurchLogo } from '../lib/branding';
 
 interface CertificatePreviewProps {
   certificate: Partial<CertificateRecord> & {
@@ -229,14 +230,12 @@ export function CertificatePreview({ certificate, compact = false, className = '
             )}
             {tpl.layout !== 'top-band' && (
               <div className="flex items-center gap-1.5">
-                {certificate.organizationLogo && (
-                  <img
-                    src={certificate.organizationLogo}
-                    alt="Organization logo"
-                    className={compact ? 'w-3 h-3 object-contain' : 'w-6 h-6 object-contain'}
-                    referrerPolicy="no-referrer"
-                  />
-                )}
+                <img
+                  src={resolveChurchLogo(certificate.organizationLogo)}
+                  alt="Church emblem logo"
+                  className={compact ? 'w-3 h-3 rounded-full object-cover bg-white shrink-0' : 'w-6 h-6 rounded-full object-cover bg-white border border-gold-500/30 shrink-0'}
+                  referrerPolicy="no-referrer"
+                />
                 <span
                   className={compact ? 'text-[5px] tracking-[0.18em] font-semibold' : 'text-[9px] sm:text-[11px] tracking-[0.22em] font-semibold'}
                   style={{ color: tpl.accent }}

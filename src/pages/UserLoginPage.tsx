@@ -2,6 +2,12 @@ import { useState, useCallback, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Eye, EyeOff, ArrowRight, Lock } from 'lucide-react';
 import { RecaptchaBox } from '../components/RecaptchaBox';
+import {
+  DEFAULT_APP_NAME,
+  DEFAULT_CHURCH_NAME,
+  resolveAppLogo,
+  resolveChurchLogo,
+} from '../lib/branding';
 import type { PublicAppInfo, UserProfile } from '../types';
 
 const REMEMBER_KEY = 'dgd_remembered_username';
@@ -86,8 +92,21 @@ export function UserLoginPage({ info, onAuthenticated }: UserLoginPageProps) {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-navy-950/90 via-navy-900/45 to-navy-950/40" />
         <div className="relative z-10 flex flex-col justify-between p-12 text-white w-full">
-          <Link to="/" className="font-serif text-2xl font-semibold tracking-tight text-white">
-            {info?.appName || 'Daily Grace Devotional'}
+          <Link to="/" className="flex items-center gap-3">
+            <img
+              src={resolveAppLogo(info?.appLogo)}
+              alt="App icon"
+              referrerPolicy="no-referrer"
+              className="w-11 h-11 rounded-xl object-cover border border-gold-400/40 shrink-0"
+            />
+            <div className="leading-tight">
+              <p className="font-serif text-2xl font-semibold tracking-tight text-white">
+                {info?.appName || DEFAULT_APP_NAME}
+              </p>
+              <p className="text-[11px] tracking-[0.14em] uppercase text-gold-200 font-medium">
+                {info?.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
           </Link>
           <div className="space-y-4">
             <p className="font-serif italic text-3xl leading-snug">
@@ -95,26 +114,58 @@ export function UserLoginPage({ info, onAuthenticated }: UserLoginPageProps) {
             </p>
             <p className="text-xs tracking-[0.2em] uppercase text-gold-200">Psalm 119:105</p>
           </div>
-          <p className="text-xs text-white/70">
-            Member Portal · Approved Username &amp; Password Accounts
-          </p>
+          <div className="flex items-center gap-3 text-xs text-white/80">
+            <img
+              src={resolveChurchLogo(info?.organizationLogo)}
+              alt="Church emblem"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-full object-cover bg-white border border-gold-400/50 shrink-0"
+            />
+            <div>
+              <p className="font-medium text-white">{info?.organizationName || DEFAULT_CHURCH_NAME}</p>
+              <p className="text-[11px] text-white/70">Member Portal · Username &amp; Password Accounts</p>
+            </div>
+          </div>
         </div>
       </div>
 
       {/* Form Column */}
       <div className="lg:col-span-7 flex flex-col justify-between px-5 sm:px-12 py-8">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="font-serif text-xl font-semibold text-navy-900 lg:invisible">
-            {info?.appName || 'Daily Grace Devotional'}
+        <div className="flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-2.5 lg:invisible min-w-0">
+            <img
+              src={resolveAppLogo(info?.appLogo)}
+              alt="App icon"
+              referrerPolicy="no-referrer"
+              className="w-9 h-9 rounded-lg object-cover border border-gold-500/30 shrink-0"
+            />
+            <div className="min-w-0 leading-tight">
+              <p className="font-serif text-lg font-semibold text-navy-900 truncate">
+                {info?.appName || DEFAULT_APP_NAME}
+              </p>
+              <p className="text-[10px] tracking-[0.12em] uppercase text-gold-600 font-medium truncate">
+                {info?.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
           </Link>
-          <Link to="/" className="text-xs font-medium text-slate-600 hover:text-navy-900">
+          <Link to="/" className="text-xs font-medium text-slate-600 hover:text-navy-900 whitespace-nowrap shrink-0">
             &larr; Back to Home
           </Link>
         </div>
 
         <div className="w-full max-w-md mx-auto py-8 space-y-6">
           <div className="space-y-2">
-            <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">Member Portal</p>
+            <div className="flex items-center gap-2">
+              <img
+                src={resolveChurchLogo(info?.organizationLogo)}
+                alt="Church emblem"
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover bg-white border border-gold-500/40 shrink-0"
+              />
+              <p className="text-xs tracking-[0.18em] uppercase text-gold-600 font-medium">
+                {info?.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
             <h1 className="font-serif text-4xl font-semibold text-navy-900">Welcome back</h1>
             <p className="text-sm text-slate-600">
               Sign in with your approved username and password to continue your daily devotional journey.

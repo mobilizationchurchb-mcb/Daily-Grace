@@ -24,6 +24,12 @@ import {
 import { AiGeneratorPanel, type GeneratedDevotionalDraft } from '../components/AiGeneratorPanel';
 import { CertificatePreview } from '../components/CertificatePreview';
 import { downloadCertificatePdf } from '../lib/certificatePdf';
+import {
+  DEFAULT_APP_NAME,
+  DEFAULT_CHURCH_NAME,
+  resolveAppLogo,
+  resolveChurchLogo,
+} from '../lib/branding';
 import type {
   AiQuotaSummary,
   CertificateRecord,
@@ -288,9 +294,24 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
     <div className="min-h-screen flex bg-cream text-[#1B2432]">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-navy-900 text-white no-print">
-        <div className="px-6 py-6 border-b border-white/10">
-          <p className="font-serif text-2xl font-semibold text-white">Daily Grace</p>
-          <p className="text-xs text-gold-200 mt-1 truncate">{data.user.fullName}</p>
+        <div className="px-5 py-5 border-b border-white/10 space-y-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={resolveAppLogo(data.settings.appLogo)}
+              alt="App icon"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-lg object-cover border border-gold-400/40 shrink-0"
+            />
+            <div className="min-w-0 leading-tight">
+              <p className="font-serif text-lg font-semibold text-white truncate">
+                {data.settings.appName || DEFAULT_APP_NAME}
+              </p>
+              <p className="text-[10px] tracking-[0.12em] uppercase text-gold-200 truncate">
+                {data.settings.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
+          </div>
+          <p className="text-xs text-white/75 truncate">{data.user.fullName}</p>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1">
@@ -368,9 +389,24 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div className="fixed inset-0 bg-black/40" onClick={() => setMobileMenuOpen(false)} />
             <aside className="relative z-10 w-64 bg-navy-900 text-white h-full flex flex-col p-4">
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <span className="font-serif text-xl font-semibold">Daily Grace</span>
-                <button type="button" onClick={() => setMobileMenuOpen(false)} className="p-1 text-white/75">
+              <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={resolveAppLogo(data.settings.appLogo)}
+                    alt="App icon"
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-lg object-cover border border-gold-400/40 shrink-0"
+                  />
+                  <div className="min-w-0 leading-tight">
+                    <p className="font-serif text-base font-semibold text-white truncate">
+                      {data.settings.appName || DEFAULT_APP_NAME}
+                    </p>
+                    <p className="text-[9px] tracking-[0.1em] uppercase text-gold-200 truncate">
+                      {data.settings.organizationName || DEFAULT_CHURCH_NAME}
+                    </p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setMobileMenuOpen(false)} className="p-1 text-white/75 shrink-0">
                   <X className="w-5 h-5" />
                 </button>
               </div>
@@ -1137,9 +1173,17 @@ export function UserDashboardPage({ token, onLogout }: UserDashboardPageProps) {
                   ))}
                 </div>
               </div>
-              <div className="pt-4 border-t border-beige-100 space-y-1 text-xs text-slate-500">
-                <p>Account Status: <strong className="text-emerald-700 capitalize">{data.user.status}</strong></p>
-                <p>Organization: {data.settings.organizationName}</p>
+              <div className="pt-4 border-t border-beige-100 flex items-center gap-3 text-xs text-slate-500">
+                <img
+                  src={resolveChurchLogo(data.settings.organizationLogo)}
+                  alt="Church emblem"
+                  referrerPolicy="no-referrer"
+                  className="w-9 h-9 rounded-full object-cover bg-white border border-gold-500/35 shrink-0"
+                />
+                <div className="space-y-0.5">
+                  <p>Account Status: <strong className="text-emerald-700 capitalize">{data.user.status}</strong></p>
+                  <p>Church: <strong className="text-navy-900">{data.settings.organizationName}</strong></p>
+                </div>
               </div>
             </div>
           )}

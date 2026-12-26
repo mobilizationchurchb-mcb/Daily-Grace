@@ -29,6 +29,17 @@ const BOOTSTRAP_SUPER_ADMIN_EMAIL = 'mobilizationchurchb@gmail.com';
 const SESSION_SECRET = process.env.APP_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const RECAPTCHA_SECRET_KEY = process.env.RECAPTCHA_SECRET_KEY || '';
 const RECAPTCHA_SITE_KEY = process.env.VITE_RECAPTCHA_SITE_KEY || '';
+const DEFAULT_APP_LOGO = '/src/assets/images/app_icon_logo_1798253480776.jpg';
+const DEFAULT_CHURCH_LOGO = '/src/assets/images/church_emblem_logo_1798253480925.jpg';
+
+function sanitizeBrandLogo(val: unknown, fallback: string): string {
+  if (typeof val !== 'string') return fallback;
+  const trimmed = val.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith('data:image/') && trimmed.length <= 350000) return trimmed;
+  if (trimmed.startsWith('/src/assets/') && !trimmed.includes('..') && trimmed.length <= 240) return trimmed;
+  return fallback;
+}
 
 // Initialize Gemini client lazily on server side only
 function getGeminiClient(): GoogleGenAI {
@@ -310,7 +321,8 @@ function createInitialState(): StoredState {
     settings: {
       appName: 'Daily Grace Devotional',
       organizationName: 'Daily Grace Christian Fellowship',
-      organizationLogo: '',
+      appLogo: DEFAULT_APP_LOGO,
+      organizationLogo: DEFAULT_CHURCH_LOGO,
       defaultLanguage: 'English',
       defaultParagraphLength: 2,
       allowedParagraphs: [1, 2, 3],
@@ -340,7 +352,11 @@ function loadState(): StoredState {
   }
   try {
     const raw = fs.readFileSync(STATE_FILE, 'utf8');
-    return JSON.parse(raw) as StoredState;
+    const parsed = JSON.parse(raw) as StoredState;
+    parsed.settings = parsed.settings || {};
+    parsed.settings.appLogo = sanitizeBrandLogo(parsed.settings.appLogo, DEFAULT_APP_LOGO);
+    parsed.settings.organizationLogo = sanitizeBrandLogo(parsed.settings.organizationLogo, DEFAULT_CHURCH_LOGO);
+    return parsed;
   } catch {
     const initial = createInitialState();
     saveState(initial);
@@ -612,6 +628,8 @@ async function startServer() {
     res.json({
       appName: state.settings.appName,
       organizationName: state.settings.organizationName,
+      appLogo: sanitizeBrandLogo(state.settings.appLogo, DEFAULT_APP_LOGO),
+      organizationLogo: sanitizeBrandLogo(state.settings.organizationLogo, DEFAULT_CHURCH_LOGO),
       registrationEnabled: Boolean(state.settings.registrationEnabled),
       maintenanceMode: Boolean(state.settings.maintenanceMode),
       aiEnabled: Boolean(state.settings.aiEnabled),
@@ -926,6 +944,8 @@ async function startServer() {
       settings: {
         appName: state.settings.appName,
         organizationName: state.settings.organizationName,
+        appLogo: sanitizeBrandLogo(state.settings.appLogo, DEFAULT_APP_LOGO),
+        organizationLogo: sanitizeBrandLogo(state.settings.organizationLogo, DEFAULT_CHURCH_LOGO),
         registrationEnabled: Boolean(state.settings.registrationEnabled),
         maintenanceMode: Boolean(state.settings.maintenanceMode),
         aiEnabled: Boolean(state.settings.aiEnabled),
@@ -1882,7 +1902,7 @@ async function startServer() {
       completedDays: Number(req.body?.completedDays || prog.totalDays),
       templateId: Math.min(50, Math.max(1, Number(req.body?.templateId || state.settings.defaultTemplateId || 1))),
       organizationName: String(req.body?.organizationName || state.settings.organizationName).slice(0, 160),
-      organizationLogo: String(req.body?.organizationLogo || state.settings.organizationLogo || '').slice(0, 200000),
+      organizationLogo: sanitizeBrandLogo(req.body?.organizationLogo || state.settings.organizationLogo, DEFAULT_CHURCH_LOGO),
       bibleVerse: String(req.body?.bibleVerse || state.settings.defaultBibleVerse || '').slice(0, 400),
       leftSignatoryName: String(req.body?.leftSignatoryName || '').slice(0, 120),
       leftSignatoryPosition: String(req.body?.leftSignatoryPosition || '').slice(0, 120),
@@ -2014,7 +2034,8 @@ async function startServer() {
       ...state.settings,
       appName: String(body.appName ?? state.settings.appName).slice(0, 120),
       organizationName: String(body.organizationName ?? state.settings.organizationName).slice(0, 160),
-      organizationLogo: typeof body.organizationLogo === 'string' ? body.organizationLogo.slice(0, 200000) : state.settings.organizationLogo,
+      appLogo: body.appLogo !== undefined ? sanitizeBrandLogo(body.appLogo, DEFAULT_APP_LOGO) : sanitizeBrandLogo(state.settings.appLogo, DEFAULT_APP_LOGO),
+      organizationLogo: body.organizationLogo !== undefined ? sanitizeBrandLogo(body.organizationLogo, DEFAULT_CHURCH_LOGO) : sanitizeBrandLogo(state.settings.organizationLogo, DEFAULT_CHURCH_LOGO),
       defaultLanguage: ['English', 'Filipino', 'Bisaya'].includes(body.defaultLanguage) ? body.defaultLanguage : state.settings.defaultLanguage,
       defaultParagraphLength: [1, 2, 3].includes(Number(body.defaultParagraphLength)) ? Number(body.defaultParagraphLength) : state.settings.defaultParagraphLength,
       allowedParagraphs: Array.isArray(body.allowedParagraphs) && body.allowedParagraphs.length > 0 ? body.allowedParagraphs.filter((n: number) => [1, 2, 3].includes(Number(n))) : state.settings.allowedParagraphs,

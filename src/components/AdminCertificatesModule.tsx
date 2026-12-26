@@ -4,6 +4,7 @@ import { CertificatePreview } from './CertificatePreview';
 import { CERTIFICATE_CATEGORIES, CERTIFICATE_TEMPLATES, type CertificateCategory } from '../lib/certificateTemplates';
 import { downloadCertificatePdf } from '../lib/certificatePdf';
 import { deleteCertificateFromFirestore, syncCertificateToFirestore } from '../lib/firestoreSync';
+import { resolveChurchLogo } from '../lib/branding';
 import type {
   AppSettings,
   CertificateRecord,
@@ -110,7 +111,7 @@ export function AdminCertificatesModule({
           completedDays: selectedProgram.totalDays,
           templateId,
           organizationName: settings.organizationName,
-          organizationLogo: settings.organizationLogo || '',
+          organizationLogo: resolveChurchLogo(settings.organizationLogo),
           bibleVerse,
           leftSignatoryName: leftName,
           leftSignatoryPosition: leftPos,
@@ -273,6 +274,7 @@ export function AdminCertificatesModule({
                       monthYear: 'Jan 2027',
                       completedDays: 30,
                       organizationName: settings.organizationName,
+                      organizationLogo: resolveChurchLogo(settings.organizationLogo),
                     }}
                   />
                 </div>

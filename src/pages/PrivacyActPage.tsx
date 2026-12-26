@@ -58,7 +58,12 @@ export function PrivacyActPage({ info }: { info: PublicAppInfo | null }) {
   ];
 
   return (
-    <PublicShell appName={appName}>
+    <PublicShell
+      appName={appName}
+      organizationName={orgName}
+      appLogo={info?.appLogo}
+      organizationLogo={info?.organizationLogo}
+    >
       <article className="max-w-4xl mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
         <header className="space-y-3 border-b border-beige-200 pb-8">
           <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">Data Privacy Act &amp; Policy</p>

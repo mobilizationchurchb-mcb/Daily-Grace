@@ -3,22 +3,38 @@ import { ArrowRight, BookOpen, Calendar, Award } from 'lucide-react';
 import { PublicShell } from '../components/PublicShell';
 import type { PublicAppInfo } from '../types';
 
+import { resolveChurchLogo } from '../lib/branding';
+
 interface LandingPageProps {
   info: PublicAppInfo | null;
 }
 
 export function LandingPage({ info }: LandingPageProps) {
   const featured = info?.featuredProgram;
+  const orgName = info?.organizationName || 'Daily Grace Christian Fellowship';
 
   return (
-    <PublicShell appName={info?.appName}>
+    <PublicShell
+      appName={info?.appName}
+      organizationName={orgName}
+      appLogo={info?.appLogo}
+      organizationLogo={info?.organizationLogo}
+    >
       {/* Hero Split */}
       <section className="max-w-6xl mx-auto px-5 sm:px-8 pt-12 pb-16 lg:pt-20 lg:pb-24">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
           <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
-            <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">
-              {info?.organizationName || 'Daily Grace Christian Fellowship'}
-            </p>
+            <div className="flex items-center gap-2.5">
+              <img
+                src={resolveChurchLogo(info?.organizationLogo)}
+                alt={`${orgName} emblem`}
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full object-cover bg-white border border-gold-500/40 shrink-0"
+              />
+              <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">
+                {orgName}
+              </p>
+            </div>
             <h1 className="font-serif text-4xl sm:text-5xl lg:text-[3.6rem] leading-[1.08] font-medium text-navy-900">
               Quiet your heart daily in the Word of God.
             </h1>

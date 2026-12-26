@@ -23,6 +23,8 @@ import {
   Unlock,
   Trash2,
   Globe,
+  Upload,
+  RotateCcw,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -45,6 +47,15 @@ import { AiGeneratorPanel, type GeneratedDevotionalDraft } from '../components/A
 import { AdminCertificatesModule } from '../components/AdminCertificatesModule';
 import { AdminBibleReadingPage } from '../components/AdminBibleReadingPage';
 import { AdminPublishedTablePage } from '../components/AdminPublishedTablePage';
+import {
+  DEFAULT_APP_LOGO,
+  DEFAULT_APP_NAME,
+  DEFAULT_CHURCH_LOGO,
+  DEFAULT_CHURCH_NAME,
+  resolveAppLogo,
+  resolveChurchLogo,
+  syncBrowserBranding,
+} from '../lib/branding';
 import type {
   AdminOverviewPayload,
   AppSettings,
@@ -89,7 +100,11 @@ const COVER_OPTIONS = [
   '/src/assets/images/about_community_gathering_1798246063361.jpg',
 ];
 
-export function AdminDashboardPage() {
+interface AdminDashboardPageProps {
+  onBrandingUpdated?: () => Promise<void> | void;
+}
+
+export function AdminDashboardPage({ onBrandingUpdated }: AdminDashboardPageProps) {
   const navigate = useNavigate();
   const [authChecking, setAuthChecking] = useState(true);
   const [data, setData] = useState<AdminOverviewPayload | null>(null);
@@ -409,6 +424,33 @@ export function AdminDashboardPage() {
     }
   }
 
+  function handleLogoFileUpload(field: 'appLogo' | 'organizationLogo', file: File | null) {
+    if (!file || !settingsDraft) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file (PNG, JPG, WebP, or SVG).');
+      return;
+    }
+    if (file.size > 250 * 1024) {
+      showToast('Image is too large. Please upload a logo under 250 KB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result.startsWith('data:image/')) {
+        showToast('Could not read the selected image file.');
+        return;
+      }
+      setSettingsDraft((prev) => (prev ? { ...prev, [field]: result } : prev));
+      showToast(
+        field === 'appLogo'
+          ? 'App icon loaded. Click "Save Application Settings" to apply.'
+          : 'Church logo loaded. Click "Save Application Settings" to apply.',
+      );
+    };
+    reader.readAsDataURL(file);
+  }
+
   async function handleSaveSettings(next?: AppSettings) {
     const payload = next || settingsDraft;
     if (!payload) return;
@@ -421,8 +463,12 @@ export function AdminDashboardPage() {
     if (resp.ok) {
       await syncSettingsToFirestore(json.settings).catch(() => {});
       setSettingsDraft(json.settings);
+      syncBrowserBranding(json.settings.appName, json.settings.appLogo);
+      await onBrandingUpdated?.();
       showToast('Settings saved.');
       await fetchOverview();
+    } else {
+      showToast(json.error || 'Could not save settings.');
     }
   }
 
@@ -457,9 +503,32 @@ export function AdminDashboardPage() {
     <div className="min-h-screen flex bg-cream text-[#1B2432]">
       {/* Desktop Sidebar */}
       <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-navy-950 text-white no-print">
-        <div className="px-6 py-6 border-b border-white/10">
-          <p className="font-serif text-2xl font-semibold text-white">Daily Grace</p>
-          <p className="text-[11px] uppercase tracking-[0.16em] text-gold-400 mt-1">Admin Portal</p>
+        <div className="px-5 py-5 border-b border-white/10 space-y-2.5">
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src={resolveAppLogo(settingsDraft.appLogo)}
+              alt="App icon"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-lg object-cover border border-gold-400/40 shrink-0"
+            />
+            <div className="min-w-0 leading-tight">
+              <p className="font-serif text-lg font-semibold text-white truncate">
+                {settingsDraft.appName || DEFAULT_APP_NAME}
+              </p>
+              <p className="text-[10px] tracking-[0.12em] uppercase text-gold-200 truncate">
+                {settingsDraft.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 pt-0.5">
+            <img
+              src={resolveChurchLogo(settingsDraft.organizationLogo)}
+              alt="Church emblem"
+              referrerPolicy="no-referrer"
+              className="w-5 h-5 rounded-full object-cover bg-white border border-gold-400/40 shrink-0"
+            />
+            <p className="text-[10px] uppercase tracking-[0.16em] text-gold-400 font-medium">Admin Portal</p>
+          </div>
         </div>
 
         <nav className="flex-1 px-3 py-4 space-y-1">
@@ -527,9 +596,24 @@ export function AdminDashboardPage() {
           <div className="fixed inset-0 z-50 lg:hidden flex">
             <div className="fixed inset-0 bg-black/40" onClick={() => setMobileMenuOpen(false)} />
             <aside className="relative z-10 w-64 bg-navy-950 text-white h-full flex flex-col p-4">
-              <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                <span className="font-serif text-xl">Admin Portal</span>
-                <button type="button" onClick={() => setMobileMenuOpen(false)}><X className="w-5 h-5" /></button>
+              <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <img
+                    src={resolveAppLogo(settingsDraft.appLogo)}
+                    alt="App icon"
+                    referrerPolicy="no-referrer"
+                    className="w-8 h-8 rounded-lg object-cover border border-gold-400/40 shrink-0"
+                  />
+                  <div className="min-w-0 leading-tight">
+                    <p className="font-serif text-base font-semibold text-white truncate">
+                      {settingsDraft.appName || DEFAULT_APP_NAME}
+                    </p>
+                    <p className="text-[9px] tracking-[0.1em] uppercase text-gold-200 truncate">
+                      {settingsDraft.organizationName || DEFAULT_CHURCH_NAME}
+                    </p>
+                  </div>
+                </div>
+                <button type="button" onClick={() => setMobileMenuOpen(false)} className="shrink-0"><X className="w-5 h-5" /></button>
               </div>
               <nav className="flex-1 py-4 space-y-1">
                 {ADMIN_NAV.map((item) => {
@@ -1210,6 +1294,81 @@ export function AdminDashboardPage() {
                     <span className="text-xs font-medium text-navy-900">Church / Organization Name</span>
                     <input value={settingsDraft.organizationName} onChange={(e) => setSettingsDraft({ ...settingsDraft, organizationName: e.target.value })} className="w-full rounded-md border border-beige-200 bg-cream px-3 py-2 text-sm" />
                   </label>
+
+                  {/* App Icon Logo & Church Emblem Logo Uploads */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                    <div className="rounded-lg border border-beige-200 bg-cream/70 p-3 space-y-2.5">
+                      <p className="text-xs font-medium text-navy-900">App Icon Logo</p>
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={resolveAppLogo(settingsDraft.appLogo)}
+                          alt="App icon preview"
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-lg object-cover border border-gold-500/35 bg-navy-900 shrink-0"
+                        />
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                          <label className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 cursor-pointer">
+                            <Upload className="w-3.5 h-3.5 shrink-0" />
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                handleLogoFileUpload('appLogo', e.target.files?.[0] || null);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setSettingsDraft({ ...settingsDraft, appLogo: DEFAULT_APP_LOGO })}
+                            className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] text-slate-600 hover:text-navy-900"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reset default</span>
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-500">Shown in header, sidebars &amp; browser tab (max 250 KB).</p>
+                    </div>
+
+                    <div className="rounded-lg border border-beige-200 bg-cream/70 p-3 space-y-2.5">
+                      <p className="text-xs font-medium text-navy-900">Church Logo</p>
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={resolveChurchLogo(settingsDraft.organizationLogo)}
+                          alt="Church logo preview"
+                          referrerPolicy="no-referrer"
+                          className="w-12 h-12 rounded-full object-cover border border-gold-500/40 bg-white shrink-0"
+                        />
+                        <div className="flex flex-col gap-1.5 min-w-0">
+                          <label className="inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-beige-200 text-xs font-medium text-navy-900 hover:bg-beige-100 cursor-pointer">
+                            <Upload className="w-3.5 h-3.5 shrink-0" />
+                            <span>Upload</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              className="sr-only"
+                              onChange={(e) => {
+                                handleLogoFileUpload('organizationLogo', e.target.files?.[0] || null);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => setSettingsDraft({ ...settingsDraft, organizationLogo: DEFAULT_CHURCH_LOGO })}
+                            className="inline-flex items-center justify-center gap-1 px-2 py-1 text-[11px] text-slate-600 hover:text-navy-900"
+                          >
+                            <RotateCcw className="w-3 h-3" />
+                            <span>Reset default</span>
+                          </button>
+                        </div>
+                      </div>
+                      <p className="text-[10px] text-slate-500">Shown on home, login, footer &amp; certificates (max 250 KB).</p>
+                    </div>
+                  </div>
                   <label className="block space-y-1">
                     <span className="text-xs font-medium text-navy-900">Default Certificate Bible Verse</span>
                     <input value={settingsDraft.defaultBibleVerse} onChange={(e) => setSettingsDraft({ ...settingsDraft, defaultBibleVerse: e.target.value })} className="w-full rounded-md border border-beige-200 bg-cream px-3 py-2 text-xs" />

@@ -59,7 +59,12 @@ export function VerifyCertificatePage({ info }: { info: PublicAppInfo | null }) 
   }
 
   return (
-    <PublicShell appName={info?.appName}>
+    <PublicShell
+      appName={info?.appName}
+      organizationName={info?.organizationName}
+      appLogo={info?.appLogo}
+      organizationLogo={info?.organizationLogo}
+    >
       <section className="max-w-3xl mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-10">
         <header className="text-center space-y-3">
           <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">Public Verification</p>

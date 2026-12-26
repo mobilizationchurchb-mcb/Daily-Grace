@@ -7,7 +7,12 @@ export function AboutPage({ info }: { info: PublicAppInfo | null }) {
   const orgName = info?.organizationName || 'Daily Grace Christian Fellowship';
 
   return (
-    <PublicShell appName={appName}>
+    <PublicShell
+      appName={appName}
+      organizationName={orgName}
+      appLogo={info?.appLogo}
+      organizationLogo={info?.organizationLogo}
+    >
       <article className="max-w-4xl mx-auto px-5 sm:px-8 py-14 lg:py-20 space-y-14">
         <header className="space-y-4">
           <p className="text-xs tracking-[0.2em] uppercase text-gold-600 font-medium">About Us</p>

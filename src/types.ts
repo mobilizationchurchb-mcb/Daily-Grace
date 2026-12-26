@@ -15,6 +15,8 @@ export type PrayerType =
 export interface PublicAppInfo {
   appName: string;
   organizationName: string;
+  appLogo?: string;
+  organizationLogo?: string;
   registrationEnabled: boolean;
   maintenanceMode: boolean;
   aiEnabled: boolean;
@@ -173,6 +175,7 @@ export interface SavedDraft {
 export interface AppSettings {
   appName: string;
   organizationName: string;
+  appLogo?: string;
   organizationLogo?: string;
   defaultLanguage: LanguageOption;
   defaultParagraphLength: 1 | 2 | 3;

@@ -6,6 +6,12 @@ import { ShieldCheck } from 'lucide-react';
 import { RecaptchaBox } from '../components/RecaptchaBox';
 import { auth, db, googleProvider, BOOTSTRAP_SUPER_ADMIN_EMAIL } from '../lib/firebase';
 import { syncAdminProfileToFirestore } from '../lib/firestoreSync';
+import {
+  DEFAULT_APP_NAME,
+  DEFAULT_CHURCH_NAME,
+  resolveAppLogo,
+  resolveChurchLogo,
+} from '../lib/branding';
 import type { PublicAppInfo } from '../types';
 
 export function AdminLoginPage({ info }: { info: PublicAppInfo | null }) {
@@ -99,24 +105,45 @@ export function AdminLoginPage({ info }: { info: PublicAppInfo | null }) {
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-navy-950 text-white">
       <div className="lg:col-span-6 flex flex-col justify-between p-6 sm:p-12">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="font-serif text-xl sm:text-2xl font-semibold text-white">
-            {info?.appName || 'Daily Grace Devotional'}
+        <div className="flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center gap-3 min-w-0">
+            <img
+              src={resolveAppLogo(info?.appLogo)}
+              alt="App icon"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-lg object-cover border border-gold-400/40 shrink-0"
+            />
+            <div className="min-w-0 leading-tight">
+              <p className="font-serif text-xl sm:text-2xl font-semibold text-white truncate">
+                {info?.appName || DEFAULT_APP_NAME}
+              </p>
+              <p className="text-[10px] tracking-[0.14em] uppercase text-gold-200 font-medium truncate">
+                {info?.organizationName || DEFAULT_CHURCH_NAME}
+              </p>
+            </div>
           </Link>
-          <Link to="/" className="text-xs text-white/70 hover:text-gold-200">
+          <Link to="/" className="text-xs text-white/70 hover:text-gold-200 whitespace-nowrap shrink-0">
             &larr; Public Site
           </Link>
         </div>
 
         <div className="w-full max-w-md mx-auto py-10 space-y-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 text-xs tracking-[0.2em] uppercase text-gold-400 font-medium">
-              <ShieldCheck className="w-4 h-4" />
-              <span>Administration Console</span>
+          <div className="space-y-3">
+            <div className="flex items-center gap-2.5">
+              <img
+                src={resolveChurchLogo(info?.organizationLogo)}
+                alt="Church emblem"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 rounded-full object-cover bg-white border border-gold-400/50 shrink-0"
+              />
+              <div className="inline-flex items-center gap-1.5 text-xs tracking-[0.18em] uppercase text-gold-400 font-medium">
+                <ShieldCheck className="w-4 h-4 shrink-0" />
+                <span>Administration Console</span>
+              </div>
             </div>
             <h1 className="font-serif text-4xl font-medium text-white">Administrator Sign-In</h1>
             <p className="text-sm text-white/75 leading-relaxed">
-              Restricted to authorized Super Admins and Admins using verified Google Sign-In. Regular members cannot access this portal.
+              Restricted to authorized Super Admins and Admins of <strong className="text-white">{info?.organizationName || DEFAULT_CHURCH_NAME}</strong> using verified Google Sign-In.
             </p>
           </div>
 
