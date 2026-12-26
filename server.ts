@@ -4,7 +4,6 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createServer as createViteServer } from 'vite';
 import { GoogleGenAI } from '@google/genai';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -2038,18 +2037,25 @@ async function startServer() {
     res.json({ ok: true, settings: state.settings });
   });
 
-  // ---- Mount Vite Middleware (Dev) or Static Dist (Prod) ----
-  const isProd = process.env.NODE_ENV === 'production' && fs.existsSync(path.resolve(__dirname, 'dist'));
+  // ---- Health Check Endpoint (Render / Uptime) ----
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, status: 'healthy', timestamp: new Date().toISOString() });
+  });
+
+  // ---- Mount Vite Middleware (Dev) or Static Dist (Prod / Render) ----
+  const distPath = path.resolve(__dirname, 'dist');
+  const isProd = (process.env.NODE_ENV === 'production' || process.env.RENDER === 'true') && fs.existsSync(distPath);
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    app.use(express.static(path.resolve(__dirname, 'dist')));
+    app.use(express.static(distPath));
     app.get('*', (_req, res) => {
-      res.sendFile(path.resolve(__dirname, 'dist/index.html'));
+      res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
